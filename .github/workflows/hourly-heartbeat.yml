@@ -1,0 +1,60 @@
+name: Hourly Heartbeat
+
+# Guarantees at least one commit + push to the repository every hour, as
+# required by the hackathon organisers. Runs entirely in GitHub's cloud, so it
+# keeps going even when the developer machine is offline.
+on:
+  schedule:
+    # Every hour, on the hour (UTC).
+    - cron: '0 * * * *'
+  # Allow a manual run from the Actions tab for testing.
+  workflow_dispatch:
+
+# The job needs to write commits back to the repository.
+permissions:
+  contents: write
+
+# Never let two heartbeat runs overlap and race on the same branch.
+concurrency:
+  group: hourly-heartbeat
+  cancel-in-progress: false
+
+jobs:
+  heartbeat:
+    name: Commit and push heartbeat
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Configure git identity
+        run: |
+          git config user.name "sentinels-bot"
+          git config user.email "sentinels-bot@users.noreply.github.com"
+
+      - name: Write heartbeat, rebase and push
+        run: |
+          set -euo pipefail
+
+          timestamp="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+          printf 'Last automated activity (UTC): %s\n' "$timestamp" > .heartbeat
+          echo "Updated .heartbeat -> $timestamp"
+
+          git add .heartbeat
+
+          if git diff --cached --quiet; then
+            echo "Heartbeat content unchanged; nothing to commit."
+          else
+            git commit -m "chore: hourly heartbeat ${timestamp}"
+          fi
+
+          # Pull any remote changes first (rebase keeps history linear) so the
+          # push below can never be rejected as non-fast-forward.
+          git pull --rebase origin main
+
+          git push origin HEAD:main
