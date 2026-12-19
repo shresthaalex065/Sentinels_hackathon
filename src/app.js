@@ -38,13 +38,13 @@
     { key: "Normal",  label: "Normal",  icon: "🌿", type: "safe"  }
   ];
 
-  // Authoritative pin & channel map from docs/PROTOCOL.md
+  // Authoritative pin & channel map from Circuit & Firmware Spec
   const DEVICES = [
-    { id: 1, name: "Ultrasonic Repeller", pin: "CH1 · D8",   icon: "📡", desc: "25–40 kHz repeller (Active LOW)", relay: true  },
-    { id: 2, name: "LED Strobe Light",    pin: "CH2 · D9",   icon: "💡", desc: "Visual strobe deterrent",         relay: true  },
-    { id: 3, name: "Water Sprayer Pump",  pin: "CH3 · D10",  icon: "💧", desc: "5V pump + 1N4007 flyback diode",  relay: true  },
-    { id: 4, name: "Alarm Buzzer",        pin: "CH4 · D11",  icon: "🔔", desc: "Acoustic alarm buzzer",           relay: true  },
-    { id: 5, name: "Flag & Nozzle Servo", pin: "Servo · A3", icon: "🚩", desc: "Auto-waves during SEQ & TEST",    relay: false }
+    { id: 1, name: "Alarm Buzzer",        pin: "CH1 · D8",   icon: "🔔", desc: "Acoustic alarm buzzer (Active LOW)",    relay: true  },
+    { id: 2, name: "Water Sprayer Pump",  pin: "CH2 · D9",   icon: "💧", desc: "5V pump + 1N4007 flyback diode",       relay: true  },
+    { id: 3, name: "LED Strobe Light",    pin: "CH3 · D10",  icon: "💡", desc: "Visual strobe (220–330 Ω if bare)",     relay: true  },
+    { id: 4, name: "Ultrasonic Repeller", pin: "CH4 · D11",  icon: "📡", desc: "25–40 kHz repeller (future CH4)",       relay: true  },
+    { id: 5, name: "Flag & Nozzle Servo", pin: "Servo · A3", icon: "🚩", desc: "Auto-waves during SEQ & TEST (90° home)", relay: false }
   ];
 
   const SETTINGS_SPEC = [

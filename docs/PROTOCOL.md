@@ -104,15 +104,15 @@ There is **no duration argument** — the host cannot change the 6 s length with
 
 | Channel | Relay pin | Load (when fitted) |
 |---|---|---|
-| CH1 | D8 (IN1) | Ultrasonic repeller |
-| CH2 | D9 (IN2) | LED strobe |
-| CH3 | D10 (IN3) | Water pump (+ 1N4007 flyback diode) |
-| CH4 | D11 (IN4) | Buzzer |
+| CH1 | D8 (IN1) | Buzzer |
+| CH2 | D9 (IN2) | Water pump (+ 1N4007 flyback diode) |
+| CH3 | D10 (IN3) | LED strobe (220–330 Ω resistor if bare LED) |
+| CH4 | D11 (IN4) | Ultrasonic repeller (future / reserve) |
 | Servo | A3 | Flag / nozzle |
 
 - Relays are **active LOW**; relay COM1–COM4 → +5V rail, loads on NO contacts.
 - Sequence: 6 s (`SEQ_MS = 6000`); relays in the mask are ON immediately.
-- Servo: flag wave 0–2 s; if CH3 (pump) is included, nozzle sweep from t = 1 s to 3 s; then home (90°).
+- Servo: flag wave 0–2 s; if CH2 (pump) is included, nozzle sweep from t = 1 s to 3 s; then home (90°).
 - After `DONE,SEQ` the firmware enters **COOLDOWN for 3 s**, then IDLE. `SEQ` during COOLDOWN is accepted by the firmware (only RUNNING/TESTING reply `ERR,BUSY`), but the host should still wait at least ~9 s between host-triggered sequences (6 s run + 3 s cooldown).
 - IR is handled **inside the Uno** in the full build: an IR edge while IDLE fires a local sequence immediately and prints `SCARE,FIRED,...`. The host cannot prevent that first pulse; `STOP` can end it if necessary. (Optional: merge later so IR is host-confirmed if policy requires.)
 - The full build currently does **not** emit `SENSORS`/`IR,DETECTED` and does not accept `STREAM:ON/OFF`. Hardware team will add `STREAM:ON/OFF` + 1 s `SENSORS` before re-flashing with outputs. Host fallback: poll `STATUS?` every 1 s when no `SENSORS` line arrives for >1.5 s, and treat `ERR,UNKNOWN,STREAM:ON` as harmless on the older full build.

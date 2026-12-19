@@ -117,8 +117,8 @@ def build_documentation() -> Path:
     doc_body(
         pdf,
         "The host laptop powers the Arduino Uno R3 over USB (115200 baud, 8N1) and runs the offline PWA in "
-        "Chrome or Edge. Deterrent actuators are powered from a dedicated external 5V power bank rail decoupled "
-        "with a 1000uF electrolytic capacitor, sharing a single common GND wire with the Uno."
+        "Chrome or Edge. Deterrent actuators and sensors are powered from a dedicated external 5V power bank rail "
+        "decoupled with a 470uF electrolytic capacitor near the servo, sharing a single common GND wire with the Uno."
     )
     doc_table(
         pdf,
@@ -127,9 +127,9 @@ def build_documentation() -> Path:
             ["D2 / D3", "HC-SR04 Left (TRIG / ECHO)", "Left perimeter ultrasonic ranging (cm)"],
             ["D4 / D5", "HC-SR04 Right (TRIG / ECHO)", "Right perimeter ultrasonic ranging (cm)"],
             ["D6 / D7", "HC-SR501 PIR Left / Right", "Passive infrared motion detection (0/1)"],
-            ["A0", "IR Module", "Close-range / touchless trigger"],
-            ["D8 - D11", "4-Ch 5V Active-LOW Relay (CH1-4)", "CH1 Repeller, CH2 Strobe, CH3 Pump+1N4007, CH4 Buzzer"],
-            ["A3", "Servo Motor (PWM)", "Flag wave (0-2s) & nozzle sweep (1-3s), 90 deg home"],
+            ["A0", "IR Module", "Close-range / touchless trigger (active LOW)"],
+            ["D8 - D11", "4-Ch 5V Active-LOW Relay (CH1-4)", "CH1 Buzzer, CH2 Pump+1N4007, CH3 LED, CH4 Repeller"],
+            ["A3", "Servo Motor (PWM)", "Flag wave (0-2s) & nozzle sweep (1-3s on CH2), 90 deg home"],
         ],
         [26, 64, 88],
     )
@@ -380,6 +380,4 @@ def build_presentation() -> Path:
 
 if __name__ == "__main__":
     doc_path = build_documentation()
-    pres_path = build_presentation()
     print(f"Generated {doc_path}")
-    print(f"Generated {pres_path}")
