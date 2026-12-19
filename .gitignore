@@ -1,8 +1,6 @@
 # Sentinels of the Field - .gitignore
 
-# ---------------------------------------------------------------------------
 # OS clutter
-# ---------------------------------------------------------------------------
 .DS_Store
 .DS_Store?
 ._*
@@ -13,18 +11,14 @@ ehthumbs.db
 Desktop.ini
 desktop.ini
 
-# ---------------------------------------------------------------------------
 # Editors / IDEs
-# ---------------------------------------------------------------------------
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
 
-# ---------------------------------------------------------------------------
 # Python
-# ---------------------------------------------------------------------------
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -32,9 +26,7 @@ __pycache__/
 venv/
 env/
 
-# ---------------------------------------------------------------------------
 # Temporary backups / scratch files
-# ---------------------------------------------------------------------------
 *.bak
 *.backup
 *.tmp
@@ -43,27 +35,15 @@ env/
 *.old
 *.save
 *.copy
-*~
 
-# ---------------------------------------------------------------------------
-# Runtime scratch, logs and local caches
-# ---------------------------------------------------------------------------
+# Runtime logs and local caches
 *.log
+motion_log.txt
 .cache/
 .pytest_cache/
 
-# ---------------------------------------------------------------------------
-# TRACKED core project assets (explicitly NOT ignored)
-# ---------------------------------------------------------------------------
-!lib/
-!lib/**
-!model/
-!model/**
-!arduino/
-!arduino/**
-!scripts/
-!scripts/**
-!index.html
-!manifest.json
-!sw.js
-!README.md
+# Keep vendored offline libraries and model directory tracked
+!src/lib/
+!src/lib/**
+!src/model/
+!src/model/**
