@@ -21,5 +21,5 @@
   - Automated unit tests in `tests/` covering protocol parsing, safety gating, 5-class mapping + Human Safety Shield, and `tests/verify_model.py`.
 
 ## Pending / Known Limitations
-- **Teachable Machine Export (`src/model/`)**: `src/model/` currently contains `.gitkeep`; the trained 5-class export (`model.json`, `metadata.json`, `weights.bin`) must be placed in `src/model/` and verified with `python3 tests/verify_model.py`.
-- **Full Actuator Firmware Reflash**: `03_sensors_only.ino` (input-only) is the current sensor-only build; full relay/servo actuation (`Sentinels.ino`) will be flashed when the 4-channel relay module, external 5V rail, and servo are reattached.
+- **Teachable Machine Export (`src/model/`)**: Populated and verified with `python3 tests/verify_model.py` (`model.json`, `metadata.json`, `weights.bin` = `2.06 MB`, 5 classes: `Monkey`, `Human`, `Rodents`, `Birds`, `Normal`, `imageSize = 224`).
+- **Full Actuator Firmware Reflash**: `03_sensors_only.ino` (input-only) is the current sensor-only build; merged full firmware ([hardware/firmware/Sentinels.ino](../hardware/firmware/Sentinels.ino)) is ready to flash when the 4-channel relay module and servo are tested live.
