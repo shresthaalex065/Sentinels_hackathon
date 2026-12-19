@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="skyNight" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#071324"/>
+      <stop offset="55%" stop-color="#0f2036"/>
+      <stop offset="100%" stop-color="#172c44"/>
+    </linearGradient>
+    <radialGradient id="moonGlow" cx="74%" cy="24%" r="28%">
+      <stop offset="0%" stop-color="#eef2d8" stop-opacity="0.34"/>
+      <stop offset="45%" stop-color="#8fb1cc" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#0f2036" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="firefly" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff8b8" stop-opacity="1"/>
+      <stop offset="45%" stop-color="#f6d860" stop-opacity="0.6"/>
+      <stop offset="100%" stop-color="#f6d860" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#skyNight)"/>
+  <rect width="1600" height="900" fill="url(#moonGlow)"/>
+  <!-- Stars -->
+  <g fill="#e2ecf7" opacity="0.85">
+    <circle cx="110" cy="70" r="2"/><circle cx="240" cy="45" r="1.6"/><circle cx="385" cy="92" r="2.2"/><circle cx="520" cy="54" r="1.5"/>
+    <circle cx="705" cy="82" r="2"/><circle cx="845" cy="48" r="1.7"/><circle cx="980" cy="110" r="2.2"/><circle cx="1095" cy="64" r="1.5"/>
+    <circle cx="1320" cy="86" r="2"/><circle cx="1490" cy="52" r="1.8"/><circle cx="165" cy="190" r="1.6"/><circle cx="430" cy="215" r="2"/>
+    <circle cx="660" cy="175" r="1.5"/><circle cx="910" cy="260" r="1.7"/><circle cx="1360" cy="240" r="2"/><circle cx="1510" cy="210" r="1.6"/>
+    <circle cx="315" cy="300" r="1.5"/><circle cx="775" cy="310" r="1.8"/><circle cx="1040" cy="330" r="1.5"/><circle cx="1290" cy="355" r="1.7"/>
+  </g>
+  <!-- Crescent Moon -->
+  <circle cx="1186" cy="214" r="58" fill="#f7f4d8"/>
+  <circle cx="1214" cy="202" r="52" fill="#10233a"/>
+  <!-- Night Clouds -->
+  <g fill="#738ba8" opacity="0.26">
+    <ellipse cx="255" cy="145" rx="72" ry="22"/><ellipse cx="282" cy="130" rx="46" ry="22"/>
+    <ellipse cx="640" cy="95" rx="56" ry="18"/>
+    <ellipse cx="860" cy="222" rx="70" ry="22"/><ellipse cx="888" cy="208" rx="44" ry="20"/>
+    <ellipse cx="1455" cy="115" rx="60" ry="20"/>
+  </g>
+  <!-- Distant Hills -->
+  <path d="M0 500 Q220 355 440 465 T920 465 T1360 445 T1600 470 L1600 900 L0 900 Z" fill="#1e3d4c"/>
+  <!-- Wind Turbines (silhouettes with red beacon) -->
+  <g stroke="#9db6c6" stroke-linecap="round">
+    <g transform="translate(330,415)"><line x1="0" y1="0" x2="0" y2="95" stroke-width="5"/><polygon points="0,0 -3,-60 3,-60" fill="#b7ccd9"/><polygon points="0,0 50,25 46,31" fill="#b7ccd9"/><polygon points="0,0 -50,25 -46,31" fill="#b7ccd9"/><circle cx="0" cy="0" r="3" fill="#ef4444" stroke="none"/></g>
+    <g transform="translate(420,455) scale(0.75)"><line x1="0" y1="0" x2="0" y2="95" stroke-width="5"/><polygon points="0,0 -3,-60 3,-60" fill="#b7ccd9"/><polygon points="0,0 50,25 46,31" fill="#b7ccd9"/><polygon points="0,0 -50,25 -46,31" fill="#b7ccd9"/><circle cx="0" cy="0" r="3" fill="#ef4444" stroke="none"/></g>
+    <g transform="translate(1010,415)"><line x1="0" y1="0" x2="0" y2="95" stroke-width="5"/><polygon points="0,0 -3,-60 3,-60" fill="#b7ccd9"/><polygon points="0,0 50,25 46,31" fill="#b7ccd9"/><polygon points="0,0 -50,25 -46,31" fill="#b7ccd9"/><circle cx="0" cy="0" r="3" fill="#ef4444" stroke="none"/></g>
+    <g transform="translate(1110,455) scale(0.78)"><line x1="0" y1="0" x2="0" y2="95" stroke-width="5"/><polygon points="0,0 -3,-60 3,-60" fill="#b7ccd9"/><polygon points="0,0 50,25 46,31" fill="#b7ccd9"/><polygon points="0,0 -50,25 -46,31" fill="#b7ccd9"/><circle cx="0" cy="0" r="3" fill="#ef4444" stroke="none"/></g>
+    <g transform="translate(1420,420) scale(0.88)"><line x1="0" y1="0" x2="0" y2="95" stroke-width="5"/><polygon points="0,0 -3,-60 3,-60" fill="#b7ccd9"/><polygon points="0,0 50,25 46,31" fill="#b7ccd9"/><polygon points="0,0 -50,25 -46,31" fill="#b7ccd9"/><circle cx="0" cy="0" r="3" fill="#ef4444" stroke="none"/></g>
+  </g>
+  <!-- Night Hills -->
+  <path d="M0 570 Q280 465 560 545 T1140 535 T1600 545 L1600 900 L0 900 Z" fill="#223e35"/>
+  <path d="M0 620 Q340 595 720 605 T1600 615 L1600 900 L0 900 Z" fill="#183323"/>
+  <path d="M0 690 Q420 660 840 695 T1600 695 L1600 900 L0 900 Z" fill="#12291b"/>
+  <path d="M0 785 Q520 755 1040 780 T1600 775 L1600 900 L0 900 Z" fill="#0d2015"/>
+  <path d="M0 845 Q550 830 1100 848 T1600 842 L1600 900 L0 900 Z" fill="#09180f"/>
+  <!-- Stream -->
+  <path d="M800 685 Q805 745 752 798 L908 785 Q880 715 848 685 Z" fill="#2e5e78"/>
+  <path d="M812 700 Q814 740 792 775" fill="none" stroke="#6aa0bd" stroke-width="2.5" opacity="0.5"/>
+  <!-- Dark Trees -->
+  <g>
+    <rect x="64" y="748" width="16" height="58" fill="#1f1512"/><polygon points="72,625 22,720 122,720" fill="#123020"/><polygon points="72,665 18,760 126,760" fill="#0d2619"/>
+    <rect x="176" y="782" width="14" height="48" fill="#1f1512"/><polygon points="183,685 142,762 224,762" fill="#123020"/><polygon points="183,722 138,798 228,798" fill="#0d2619"/>
+    <rect x="284" y="758" width="16" height="62" fill="#1f1512"/><circle cx="292" cy="705" r="34" fill="#1a3d29"/><circle cx="264" cy="744" r="36" fill="#143221"/><circle cx="316" cy="746" r="34" fill="#173825"/>
+    <rect x="1434" y="742" width="16" height="64" fill="#1f1512"/><polygon points="1442,615 1390,712 1494,712" fill="#123020"/><polygon points="1442,658 1386,756 1498,756" fill="#0d2619"/>
+    <rect x="1536" y="762" width="14" height="54" fill="#1f1512"/><polygon points="1543,662 1502,742 1584,742" fill="#123020"/><polygon points="1543,698 1498,778 1588,778" fill="#0d2619"/>
+  </g>
+  <!-- Glowing Fireflies -->
+  <g>
+    <circle cx="92" cy="572" r="14" fill="url(#firefly)"/><circle cx="310" cy="578" r="14" fill="url(#firefly)"/>
+    <circle cx="505" cy="596" r="15" fill="url(#firefly)"/><circle cx="710" cy="598" r="14" fill="url(#firefly)"/>
+    <circle cx="792" cy="624" r="14" fill="url(#firefly)"/><circle cx="1012" cy="638" r="15" fill="url(#firefly)"/>
+    <circle cx="600" cy="706" r="14" fill="url(#firefly)"/><circle cx="496" cy="790" r="14" fill="url(#firefly)"/>
+    <circle cx="952" cy="816" r="15" fill="url(#firefly)"/><circle cx="1102" cy="856" r="14" fill="url(#firefly)"/>
+    <circle cx="1310" cy="770" r="14" fill="url(#firefly)"/><circle cx="1518" cy="704" r="14" fill="url(#firefly)"/>
+  </g>
+</svg>

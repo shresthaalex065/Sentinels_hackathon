@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 620" width="1120" height="620" role="img" aria-label="Sentinels of the Field System Architecture and Operational Flowchart">
+  <defs>
+    <style>
+      .bg { fill: #f8fafc; }
+      .title { font: 700 22px system-ui, -apple-system, Segoe UI, sans-serif; fill: #0f172a; }
+      .subtitle { font: 400 13px system-ui, -apple-system, Segoe UI, sans-serif; fill: #475569; }
+      .zone { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.5; rx: 14; }
+      .zone-title { font: 700 13px system-ui, -apple-system, Segoe UI, sans-serif; fill: #1e293b; letter-spacing: 0.4px; }
+      .box-green { fill: #ecfdf5; stroke: #15803d; stroke-width: 1.8; rx: 10; }
+      .box-blue { fill: #eff6ff; stroke: #1d4ed8; stroke-width: 1.8; rx: 10; }
+      .box-amber { fill: #fffbeb; stroke: #b45309; stroke-width: 1.8; rx: 10; }
+      .box-red { fill: #fef2f2; stroke: #b91c1c; stroke-width: 2; rx: 10; }
+      .box-slate { fill: #f1f5f9; stroke: #475569; stroke-width: 1.5; rx: 10; }
+      .h { font: 700 13px system-ui, -apple-system, Segoe UI, sans-serif; fill: #0f172a; }
+      .p { font: 400 11.5px system-ui, -apple-system, Segoe UI, sans-serif; fill: #334155; }
+      .code { font: 600 11px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #1e293b; }
+      .arrow { stroke: #334155; stroke-width: 2; fill: none; marker-end: url(#ah); }
+      .arrow-red { stroke: #b91c1c; stroke-width: 2.2; fill: none; marker-end: url(#ah-red); }
+      .arrow-green { stroke: #15803d; stroke-width: 2; fill: none; marker-end: url(#ah-green); }
+      .lbl { font: 600 10.5px system-ui, -apple-system, Segoe UI, sans-serif; fill: #334155; }
+    </style>
+    <marker id="ah" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#334155"/>
+    </marker>
+    <marker id="ah-red" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#b91c1c"/>
+    </marker>
+    <marker id="ah-green" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#15803d"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" width="1120" height="620"/>
+  <text x="32" y="38" class="title">Sentinels of the Field — System Architecture &amp; Operational Flowchart</text>
+  <text x="32" y="58" class="subtitle">100% Offline-First PWA (Zero Cloud / Zero CDN) + Arduino Uno R3 (115200 baud Web Serial) + Human Safety Shield</text>
+
+  <!-- Zone 1: Field Sensors & Arduino Uno -->
+  <rect x="28" y="80" width="275" height="510" class="zone"/>
+  <text x="44" y="106" class="zone-title">1. FIELD SENSORS &amp; UNO R3</text>
+
+  <rect x="46" y="124" width="239" height="106" class="box-slate"/>
+  <text x="58" y="146" class="h">Perimeter Sensor Array</text>
+  <text x="58" y="165" class="p">• HC-SR04 L/R (D2/D3, D4/D5)</text>
+  <text x="58" y="183" class="p">• HC-SR501 PIR L/R (D6, D7)</text>
+  <text x="58" y="201" class="p">• IR Module (A0) — close trigger</text>
+  <text x="58" y="219" class="p">• Triggers MOTION when dist &lt; 200 cm</text>
+
+  <rect x="46" y="256" width="239" height="132" class="box-blue"/>
+  <text x="58" y="278" class="h">Arduino Uno R3 (USB Powered)</text>
+  <text x="58" y="297" class="p">Auto-detected by boot READY line:</text>
+  <text x="58" y="317" class="code">READY,SENSORS,UNO</text>
+  <text x="58" y="333" class="p">→ Input-only (no SEQ/STOP/TEST)</text>
+  <text x="58" y="355" class="code">READY,SENTINELS,UNO</text>
+  <text x="58" y="371" class="p">→ Full build (relays + servo)</text>
+
+  <rect x="46" y="416" width="239" height="154" class="box-amber"/>
+  <text x="58" y="438" class="h">Deterrent Actuators (Full Build)</text>
+  <text x="58" y="457" class="p">External 5V Rail + 1000µF Cap +</text>
+  <text x="58" y="473" class="p">Single Common GND to Uno</text>
+  <text x="58" y="493" class="p">• CH1 (D8): Ultrasonic Repeller</text>
+  <text x="58" y="510" class="p">• CH2 (D9): LED Strobe</text>
+  <text x="58" y="527" class="p">• CH3 (D10): 5V Pump + 1N4007</text>
+  <text x="58" y="544" class="p">• CH4 (D11): Buzzer | Servo (A3)</text>
+
+  <!-- Zone 2: Host Laptop Offline PWA -->
+  <rect x="330" y="80" width="465" height="510" class="zone"/>
+  <text x="346" y="106" class="zone-title">2. OFFLINE PWA HOST (src/ — Chrome/Edge)</text>
+
+  <rect x="348" y="124" width="205" height="96" class="box-green"/>
+  <text x="360" y="146" class="h">UnoLink (Web Serial)</text>
+  <text x="360" y="165" class="p">115200 baud, 8N1, \n lines</text>
+  <text x="360" y="183" class="p">Handshake: PING → PONG,</text>
+  <text x="360" y="201" class="p">STATUS?, STREAM:ON</text>
+
+  <rect x="572" y="124" width="205" height="96" class="box-green"/>
+  <text x="584" y="146" class="h">Local Camera + AI</text>
+  <text x="584" y="165" class="p">getUserMedia() every 350ms</text>
+  <text x="584" y="183" class="p">Vendored tf.min.js +</text>
+  <text x="584" y="201" class="p">teachablemachine-image.min.js</text>
+
+  <rect x="348" y="246" width="429" height="84" class="box-blue"/>
+  <text x="360" y="268" class="h">5-Class On-Device Classifier (224×224, ./model/)</text>
+  <text x="360" y="288" class="code">Monkey  |  Birds  |  Rodents  |  Human  |  Normal</text>
+  <text x="360" y="310" class="p">Service Worker (sw.js, sentinels-v3) caches shell, libs, and model offline.</text>
+
+  <rect x="348" y="356" width="205" height="104" class="box-red"/>
+  <text x="360" y="378" class="h">Human Safety Shield</text>
+  <text x="360" y="397" class="p">If Human &gt;= humanThr (0.50):</text>
+  <text x="360" y="415" class="p">• Suppress ALL deterrents</text>
+  <text x="360" y="433" class="p">• Send urgent STOP (full only)</text>
+  <text x="360" y="451" class="p">• Light = HUMAN SAFE HOLD</text>
+
+  <rect x="572" y="356" width="205" height="104" class="box-amber"/>
+  <text x="584" y="378" class="h">Auto Guard &amp; Escalation</text>
+  <text x="584" y="397" class="p">Pest &gt;= thr (0.85) for N frames:</text>
+  <text x="584" y="415" class="p">• Anti-habituation channels</text>
+  <text x="584" y="433" class="p">• Respects 6s SEQ + 3s cool</text>
+  <text x="584" y="451" class="p">• Stale link (&gt;5s) blocks SEQ</text>
+
+  <rect x="348" y="484" width="429" height="86" class="box-slate"/>
+  <text x="360" y="506" class="h">Strict Firmware Safety Gate</text>
+  <text x="360" y="525" class="p">• Input-only (READY,SENSORS,UNO): NEVER send SEQ, STOP, or TEST</text>
+  <text x="360" y="543" class="p">• Full (READY,SENTINELS,UNO): Send SEQ:&lt;mask&gt; (fixed 6s; no duration arg)</text>
+  <text x="360" y="561" class="p">• Disconnected: Virtual Simulation with Simulation Lock</text>
+
+  <!-- Zone 3: Decision & Field Outcomes -->
+  <rect x="822" y="80" width="270" height="510" class="zone"/>
+  <text x="838" y="106" class="zone-title">3. FARM WORKER UX &amp; LOGS</text>
+
+  <rect x="840" y="124" width="234" height="122" class="box-green"/>
+  <text x="852" y="146" class="h">Day / Night Adaptive UI</text>
+  <text x="852" y="165" class="p">• Sunlit farm &amp; dark night themes</text>
+  <text x="852" y="183" class="p">• Traffic light: Clear / Watch /</text>
+  <text x="852" y="199" class="p">  Red Threat / Human Hold</text>
+  <text x="852" y="219" class="p">• Escape key = Emergency STOP</text>
+
+  <rect x="840" y="272" width="234" height="140" class="box-slate"/>
+  <text x="852" y="294" class="h">Live Telemetry &amp; Controls</text>
+  <text x="852" y="313" class="p">• 1 Hz SENSORS / STATUS? poll</text>
+  <text x="852" y="331" class="p">• Left/Right distance &amp; PIR bars</text>
+  <text x="852" y="349" class="p">• IR trigger indicator</text>
+  <text x="852" y="367" class="p">• Manual Test / Health Check</text>
+  <text x="852" y="385" class="p">• Stale link detection (&gt;5s)</text>
+
+  <rect x="840" y="438" width="234" height="132" class="box-blue"/>
+  <text x="852" y="460" class="h">Offline Field Event Log</text>
+  <text x="852" y="479" class="p">• Timestamped local events</text>
+  <text x="852" y="497" class="p">• AI detections &amp; safety holds</text>
+  <text x="852" y="515" class="p">• Python tools/serial_logger.py</text>
+  <text x="852" y="533" class="p">  for CLI capture (motion_log.txt)</text>
+  <text x="852" y="551" class="p">• Zero cloud telemetry</text>
+
+  <!-- Arrows -->
+  <path d="M 165 230 L 165 254" class="arrow"/>
+  <path d="M 285 310 L 346 172" class="arrow"/>
+  <text x="292" y="228" class="lbl">USB 115200</text>
+  <path d="M 450 220 L 450 244" class="arrow"/>
+  <path d="M 674 220 L 674 244" class="arrow"/>
+  <path d="M 450 330 L 450 354" class="arrow-red"/>
+  <path d="M 674 330 L 674 354" class="arrow-green"/>
+  <path d="M 450 460 L 450 482" class="arrow-red"/>
+  <path d="M 674 460 L 674 482" class="arrow"/>
+  <path d="M 348 525 L 287 500" class="arrow"/>
+  <text x="290" y="486" class="lbl">SEQ / STOP</text>
+  <path d="M 777 172 L 838 172" class="arrow"/>
+  <path d="M 777 300 L 838 330" class="arrow"/>
+  <path d="M 777 520 L 838 500" class="arrow"/>
+</svg>

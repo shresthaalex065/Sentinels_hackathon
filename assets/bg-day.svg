@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="skyDay" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c3e6f7"/>
+      <stop offset="52%" stop-color="#e4f3df"/>
+      <stop offset="100%" stop-color="#f2f6dc"/>
+    </linearGradient>
+    <radialGradient id="sunGlow" cx="74%" cy="24%" r="28%">
+      <stop offset="0%" stop-color="#fff4b8" stop-opacity="0.95"/>
+      <stop offset="40%" stop-color="#fef5c8" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#fef5c8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="streamDay" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#89d3e8"/>
+      <stop offset="100%" stop-color="#6cc0dc"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#skyDay)"/>
+  <rect width="1600" height="900" fill="url(#sunGlow)"/>
+  <circle cx="1190" cy="215" r="64" fill="#fff1a8"/>
+  <!-- Clouds -->
+  <g fill="#ffffff" opacity="0.86">
+    <ellipse cx="255" cy="145" rx="72" ry="22"/><ellipse cx="282" cy="130" rx="46" ry="22"/><ellipse cx="220" cy="134" rx="34" ry="18"/>
+    <ellipse cx="640" cy="95" rx="56" ry="18"/><ellipse cx="662" cy="84" rx="36" ry="17"/>
+    <ellipse cx="860" cy="222" rx="70" ry="22"/><ellipse cx="888" cy="208" rx="44" ry="20"/>
+    <ellipse cx="1455" cy="115" rx="60" ry="20"/><ellipse cx="1475" cy="102" rx="38" ry="18"/>
+    <ellipse cx="90" cy="296" rx="48" ry="16"/>
+  </g>
+  <!-- Distant birds -->
+  <g fill="none" stroke="#2c4a3e" stroke-width="2.6" stroke-linecap="round">
+    <path d="M480 220 q8-10 16 0 q8-10 16 0"/><path d="M530 245 q7-8 14 0 q7-8 14 0"/>
+    <path d="M580 212 q7-9 14 0 q7-9 14 0"/><path d="M980 130 q6-8 12 0 q6-8 12 0"/>
+    <path d="M1030 150 q6-7 12 0 q6-7 12 0"/>
+  </g>
+  <!-- Distant hills -->
+  <path d="M0 500 Q220 355 440 465 T920 465 T1360 445 T1600 470 L1600 900 L0 900 Z" fill="#a9d1c2"/>
+  <!-- Wind turbines -->
+  <g stroke="#ffffff" stroke-linecap="round">
+    <g transform="translate(330,415)"><line x1="0" y1="0" x2="0" y2="95" stroke-width="6"/><polygon points="0,0 -4,-62 4,-62" fill="#fff"/><polygon points="0,0 52,26 48,33" fill="#fff"/><polygon points="0,0 -52,26 -48,33" fill="#fff"/></g>
+    <g transform="translate(420,455) scale(0.75)"><line x1="0" y1="0" x2="0" y2="95" stroke-width="6"/><polygon points="0,0 -4,-62 4,-62" fill="#fff"/><polygon points="0,0 52,26 48,33" fill="#fff"/><polygon points="0,0 -52,26 -48,33" fill="#fff"/></g>
+    <g transform="translate(1010,415)"><line x1="0" y1="0" x2="0" y2="95" stroke-width="6"/><polygon points="0,0 -4,-62 4,-62" fill="#fff"/><polygon points="0,0 52,26 48,33" fill="#fff"/><polygon points="0,0 -52,26 -48,33" fill="#fff"/></g>
+    <g transform="translate(1110,455) scale(0.78)"><line x1="0" y1="0" x2="0" y2="95" stroke-width="6"/><polygon points="0,0 -4,-62 4,-62" fill="#fff"/><polygon points="0,0 52,26 48,33" fill="#fff"/><polygon points="0,0 -52,26 -48,33" fill="#fff"/></g>
+    <g transform="translate(1420,420) scale(0.88)"><line x1="0" y1="0" x2="0" y2="95" stroke-width="6"/><polygon points="0,0 -4,-62 4,-62" fill="#fff"/><polygon points="0,0 52,26 48,33" fill="#fff"/><polygon points="0,0 -52,26 -48,33" fill="#fff"/></g>
+  </g>
+  <!-- Mid & foreground hills -->
+  <path d="M0 570 Q280 465 560 545 T1140 535 T1600 545 L1600 900 L0 900 Z" fill="#9bc7b3"/>
+  <path d="M0 620 Q340 595 720 605 T1600 615 L1600 900 L0 900 Z" fill="#81c279"/>
+  <path d="M0 690 Q420 660 840 695 T1600 695 L1600 900 L0 900 Z" fill="#6ab565"/>
+  <path d="M0 785 Q520 755 1040 780 T1600 775 L1600 900 L0 900 Z" fill="#4f9f52"/>
+  <path d="M0 845 Q550 830 1100 848 T1600 842 L1600 900 L0 900 Z" fill="#3e8d44"/>
+  <!-- Stream -->
+  <path d="M800 685 Q805 745 752 798 L908 785 Q880 715 848 685 Z" fill="url(#streamDay)"/>
+  <path d="M812 700 Q814 740 792 775" fill="none" stroke="#c8eff9" stroke-width="3" opacity="0.8"/>
+  <path d="M838 712 Q846 745 858 770" fill="none" stroke="#c8eff9" stroke-width="2.5" opacity="0.7"/>
+  <!-- Trees (left & right clusters) -->
+  <g>
+    <rect x="64" y="748" width="16" height="58" fill="#6e4736"/><polygon points="72,625 22,720 122,720" fill="#2e7d47"/><polygon points="72,665 18,760 126,760" fill="#256d3d"/>
+    <rect x="176" y="782" width="14" height="48" fill="#6e4736"/><polygon points="183,685 142,762 224,762" fill="#2e7d47"/><polygon points="183,722 138,798 228,798" fill="#256d3d"/>
+    <rect x="284" y="758" width="16" height="62" fill="#6e4736"/><circle cx="292" cy="705" r="34" fill="#4aa458"/><circle cx="264" cy="744" r="36" fill="#3c914b"/><circle cx="316" cy="746" r="34" fill="#469d54"/>
+    <rect x="1434" y="742" width="16" height="64" fill="#6e4736"/><polygon points="1442,615 1390,712 1494,712" fill="#2c7b46"/><polygon points="1442,658 1386,756 1498,756" fill="#236a3b"/>
+    <rect x="1536" y="762" width="14" height="54" fill="#6e4736"/><polygon points="1543,662 1502,742 1584,742" fill="#2c7b46"/><polygon points="1543,698 1498,778 1588,778" fill="#236a3b"/>
+    <rect x="1222" y="788" width="12" height="44" fill="#6e4736"/><polygon points="1228,698 1192,770 1264,770" fill="#2e7d47"/><polygon points="1228,734 1188,802 1268,802" fill="#256d3d"/>
+  </g>
+  <!-- Wildflowers -->
+  <g>
+    <circle cx="135" cy="872" r="4" fill="#e879f9"/><circle cx="205" cy="876" r="4" fill="#fde047"/><circle cx="450" cy="862" r="4" fill="#ffffff"/>
+    <circle cx="640" cy="868" r="4" fill="#f472b6"/><circle cx="818" cy="865" r="4" fill="#ffffff"/><circle cx="965" cy="872" r="4" fill="#fde047"/>
+    <circle cx="1140" cy="866" r="4" fill="#c084fc"/><circle cx="1380" cy="872" r="4" fill="#f472b6"/><circle cx="1510" cy="866" r="4" fill="#fde047"/>
+  </g>
+</svg>

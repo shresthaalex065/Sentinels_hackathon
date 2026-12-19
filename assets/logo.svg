@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Sentinels of the Field logo">
+  <rect width="64" height="64" rx="14" fill="#165337"/>
+  <path d="M32 10 L50 17 L47 38 L32 54 L17 38 L14 17 Z" fill="#f4faf6"/>
+  <circle cx="32" cy="20" r="4" fill="#f4c03e"/>
+  <line x1="32" y1="45" x2="32" y2="28" stroke="#1b7847" stroke-width="3" stroke-linecap="round"/>
+  <path d="M32 37 C23 37 19 32 20 27 C26 27 31 31 32 37 Z" fill="#2c9a55"/>
+  <path d="M32 34 C41 34 45 29 44 24 C38 24 33 28 32 34 Z" fill="#3eb466"/>
+</svg>
