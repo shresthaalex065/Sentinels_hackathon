@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#237a4b" id="metaThemeColor">
+  <title>Sentinels of the Field — Smart Farm Guardian</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <!-- Scenic Day & Night SVG Backdrop -->
+  <div class="scenic-bg" aria-hidden="true">
+    <div class="bg-layer bg-day"></div>
+    <div class="bg-layer bg-night"></div>
+    <div class="bg-scrim"></div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-logo" viewBox="0 0 64 64" role="img" aria-label="Sentinels logo">
+          <rect width="64" height="64" rx="14" fill="#165337"/>
+          <path d="M32 10 L50 17 L47 38 L32 54 L17 38 L14 17 Z" fill="#f4faf6"/>
+          <circle cx="32" cy="20" r="4" fill="#f4c03e"/>
+          <line x1="32" y1="45" x2="32" y2="28" stroke="#1b7847" stroke-width="3" stroke-linecap="round"/>
+          <path d="M32 37 C23 37 19 32 20 27 C26 27 31 31 32 37 Z" fill="#2c9a55"/>
+          <path d="M32 34 C41 34 45 29 44 24 C38 24 33 28 32 34 Z" fill="#3eb466"/>
+        </svg>
+        <div>
+          <h1 class="brand-title">Sentinels of the Field</h1>
+          <div class="brand-sub">AI Crop Guardian · Works Offline</div>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <span class="pill wait" id="pillModel"><span class="dot"></span>AI: Loading…</span>
+        <span class="pill wait" id="pillCam"><span class="dot"></span>Camera: Off</span>
+        <span class="pill wait" id="pillUno"><span class="dot"></span>Uno: Virtual</span>
+        <button class="theme-toggle" id="btnTheme" type="button" aria-label="Switch between Day and Night theme">
+          <span id="themeIcon" aria-hidden="true">🌙</span>
+          <span id="themeText">Night Mode</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Error / Safety Hold / Hardware Notice Banner -->
+    <div class="alert-banner" id="alertBanner" role="alert">
+      <span id="alertText"></span>
+      <button type="button" id="btnDismissBanner">Hide</button>
+    </div>
+
+    <!-- Landing Hero: At-a-Glance Field Status for Farm Workers -->
+    <section class="card hero-card state-g" id="heroCard" aria-live="polite">
+      <div class="hero-top">
+        <div class="hero-status">
+          <div class="status-orb" id="heroOrb" aria-hidden="true">🌿</div>
+          <div>
+            <h2 class="hero-headline" id="heroHeadline">Field is Clear &amp; Safe</h2>
+            <p class="hero-desc" id="heroDesc">Start the camera and turn on Auto Guard to watch for monkeys, birds, and rodents automatically.</p>
+          </div>
+        </div>
+
+        <div class="hero-actions">
+          <button class="btn btn-primary" id="btnCamToggle" type="button">📷 Start Camera</button>
+          <button class="btn" id="btnAutoToggle" type="button">🛡️ Auto Guard: OFF</button>
+          <button class="btn" id="btnUnoToggle" type="button">🔌 Connect Uno</button>
+          <button class="btn btn-danger" id="btnStop" type="button" title="Shortcut: Escape key">🛑 EMERGENCY STOP</button>
+        </div>
+      </div>
+
+      <div class="quick-steps">
+        <span class="step-chip" id="stepCam"><span class="step-num">1</span> Start Camera</span>
+        <span class="step-chip" id="stepModel"><span class="step-num">2</span> AI Model Ready</span>
+        <span class="step-chip" id="stepUno"><span class="step-num">3</span> Connect Uno (or Test Virtual)</span>
+        <span class="step-chip" id="stepAuto"><span class="step-num">4</span> Turn Auto Guard ON</span>
+      </div>
+    </section>
+
+    <!-- Main 2-Column Dashboard -->
+    <main class="grid-main">
+      <!-- LEFT COLUMN: Live Vision + Field Sensors -->
+      <div>
+        <!-- Live Camera & 5-Class AI Vision -->
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title">📹 Live Field Camera &amp; AI Vision</h3>
+              <div class="card-sub">Checks every 350ms · Automatically pauses for humans</div>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="btn btn-sm" id="btnMirror" type="button">↔️ Mirror</button>
+              <button class="btn btn-sm" id="btnReloadModel" type="button">🔄 Reload AI</button>
+            </div>
+          </div>
+
+          <div class="cam-layout">
+            <div class="video-box" id="videoBox">
+              <span class="cam-tag" id="camTag">NORMAL · 100%</span>
+              <span class="cam-mode-badge" id="simLockBadge">🔒 SIM LOCK</span>
+              <div class="cam-placeholder" id="camPlaceholder">
+                <div class="big-ic">🌾</div>
+                <p><strong>Camera is off</strong><br>Tap "Start Camera" above to watch your field live.</p>
+              </div>
+            </div>
+
+            <div class="traffic-light" aria-label="Field alert traffic light">
+              <span class="lamp r" id="lampR" title="Close threat / Action"></span>
+              <span class="lamp y" id="lampY" title="Pest spotted / Watching"></span>
+              <span class="lamp g on" id="lampG" title="Field clear"></span>
+              <span class="tl-label" id="tlLabel">Clear</span>
+            </div>
+          </div>
+
+          <!-- 5-Class Confidence Bars -->
+          <div class="probs-list" id="probsList"></div>
+
+          <!-- Quick Test Simulator with Simulation Lock -->
+          <div class="sim-box">
+            <div class="sim-head">
+              <span class="sim-title">🧪 Quick Field Test Simulator (Locks out live AI while testing)</span>
+              <button class="btn btn-sm btn-warn" id="btnUnlockSim" type="button" style="display:none;">🔓 Resume Live AI</button>
+            </div>
+            <div class="sim-btns">
+              <button class="btn btn-sm" type="button" data-sim="Normal" data-val="0.96">🌿 Normal</button>
+              <button class="btn btn-sm" type="button" data-sim="Human" data-val="0.92">🧑‍🌾 Human (Safe Pause)</button>
+              <button class="btn btn-sm" type="button" data-sim="Monkey" data-val="0.68">🐒 Monkey (Far)</button>
+              <button class="btn btn-sm" type="button" data-sim="Monkey" data-val="0.95">🐒 Monkey (Close)</button>
+              <button class="btn btn-sm" type="button" data-sim="Birds" data-val="0.92">🐦 Birds</button>
+              <button class="btn btn-sm" type="button" data-sim="Rodents" data-val="0.92">🐀 Rodents</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Live Uno Field Sensors -->
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title">📡 Live Field Sensors (Arduino Uno)</h3>
+              <div class="card-sub">Dual PIR (D6/D7) + Dual Ultrasonic (D2–D5, &lt; 200 cm) + IR (A0)</div>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="btn btn-sm" id="btnPingUno" type="button">📶 Ping</button>
+              <button class="btn btn-sm" id="btnSimMotion" type="button">⚡ Test Motion</button>
+            </div>
+          </div>
+
+          <div class="sensor-grid">
+            <div class="sensor-tile" id="tilePirL">
+              <div class="sensor-top"><span>Left Motion (PIR A · D6)</span><span id="pirLState">CLEAR</span></div>
+              <div class="sensor-val" id="pirLVal">No motion</div>
+            </div>
+            <div class="sensor-tile" id="tilePirR">
+              <div class="sensor-top"><span>Right Motion (PIR B · D7)</span><span id="pirRState">CLEAR</span></div>
+              <div class="sensor-val" id="pirRVal">No motion</div>
+            </div>
+            <div class="sensor-tile" id="tileDistL">
+              <div class="sensor-top"><span>Left Ultrasonic (D2/D3)</span><span>25° L</span></div>
+              <div class="sensor-val" id="distLVal">--</div>
+              <div class="dist-bar"><div class="dist-fill" id="distLBar" style="width:0%"></div></div>
+            </div>
+            <div class="sensor-tile" id="tileDistR">
+              <div class="sensor-top"><span>Right Ultrasonic (D4/D5)</span><span>25° R</span></div>
+              <div class="sensor-val" id="distRVal">--</div>
+              <div class="dist-bar"><div class="dist-fill" id="distRBar" style="width:0%"></div></div>
+            </div>
+          </div>
+
+          <div class="sensor-footer">
+            <span>IR Module (A0): <strong id="irVal">Ready (0)</strong></span>
+            <span>Last Uno Heartbeat: <strong id="hbVal">Not connected</strong></span>
+          </div>
+        </section>
+      </div>
+
+      <!-- RIGHT COLUMN: Deterrent Controls + Auto Escalation -->
+      <div>
+        <!-- Deterrent Controls -->
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title">🔊 Field Deterrent Controls</h3>
+              <div class="card-sub">CH1–CH4 Active-LOW Relays (D8–D11) + Flag/Nozzle Servo (A3)</div>
+            </div>
+          </div>
+
+          <div class="output-notice" id="outputNotice">
+            🖥️ Virtual Mode — Connect Arduino Uno for live sensors &amp; hardware deterrence.
+          </div>
+
+          <div class="quick-bar">
+            <label>
+              Run time
+              <select id="selManualDur">
+                <option value="3">3 sec</option>
+                <option value="5" selected>5 sec</option>
+                <option value="10">10 sec</option>
+              </select>
+              <span class="dur-note" id="durNote">(Virtual sim)</span>
+            </label>
+            <button class="btn btn-sm btn-primary" id="btnQuickScare" type="button">⚡ Quick Scare</button>
+            <button class="btn btn-sm" id="btnRand2" type="button">🎲 2 Random</button>
+            <button class="btn btn-sm" id="btnHealthTest" type="button">🩺 Health Test</button>
+          </div>
+
+          <div class="dev-list" id="devList"></div>
+        </section>
+
+        <!-- Auto Guard & Anti-Habituation Status -->
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title">🛡️ Auto Guard &amp; Anti-Habituation</h3>
+              <div class="card-sub">Rotates deterrents and escalates only if pests stay</div>
+            </div>
+            <span class="pill" id="pillMode">Manual Mode</span>
+          </div>
+
+          <div class="esc-box">
+            <div class="esc-row">
+              <span class="esc-phase" id="escPhase">Manual Mode (Standby)</span>
+              <span class="pill" id="escLevelPill">Level 0</span>
+            </div>
+            <div class="esc-detail" id="escDetail">Turn on Auto Guard above to automatically confirm pests and rotate deterrents.</div>
+            <div class="esc-progress"><div class="esc-progress-fill" id="escBar"></div></div>
+            <div class="esc-note" id="escNote">✅ Human safety shield active: if a worker enters the camera view, all devices stop immediately.</div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Bottom Section: Event Log + Collapsible Advanced Settings -->
+    <section class="bottom-section">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">📋 Field Activity Log</h3>
+            <div class="card-sub">Saved on this device · Host timestamps</div>
+          </div>
+          <div class="log-controls">
+            <button class="btn btn-sm btn-primary" type="button" data-log-filter="all">All</button>
+            <button class="btn btn-sm" type="button" data-log-filter="alert">Alerts</button>
+            <button class="btn btn-sm" type="button" data-log-filter="serial">Hardware</button>
+            <button class="btn btn-sm" id="btnExportLog" type="button">⬇️ Export .txt</button>
+            <button class="btn btn-sm" id="btnClearLog" type="button">🗑️ Clear</button>
+          </div>
+        </div>
+        <pre class="log-box" id="logBox"></pre>
+      </div>
+
+      <details class="card settings-card">
+        <summary>
+          <span>⚙️ Advanced Settings &amp; Serial Diagnostics</span>
+          <span class="card-sub">Tap to expand</span>
+        </summary>
+        <div class="settings-grid" id="settingsGrid"></div>
+      </details>
+    </section>
+
+    <footer class="footer-note">
+      Sentinels of the Field · Arduino Uno R3 (115200 baud, 8N1) · Offline-First Teachable Machine 5-Class Vision
+    </footer>
+  </div>
+
+  <!-- Local Offline AI Bundles (place in ./lib/) -->
+  <script src="./lib/tf.min.js"></script>
+  <script src="./lib/teachablemachine-image.min.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

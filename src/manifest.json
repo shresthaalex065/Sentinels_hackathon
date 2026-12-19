@@ -1,0 +1,24 @@
+{
+  "name": "Sentinels of the Field",
+  "short_name": "Sentinels",
+  "description": "Offline-first AI farm guardian & Arduino Uno wildlife deterrent dashboard.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#d6efe5",
+  "theme_color": "#237a4b",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
