@@ -19,6 +19,20 @@ Everything runs locally - **no CDNs, no cloud, no network required** once loaded
 
 ---
 
+## How it works
+
+1. The webcam captures a frame via `getUserMedia`.
+2. The frame is resized to **224 x 224** and classified locally in the browser.
+3. Teachable Machine returns a probability for each of the five classes.
+4. The top class above a confidence threshold triggers an action.
+5. The action is sent to the Arduino over the **Web Serial API**.
+6. The service worker keeps the whole app available **offline**.
+
+Nothing ever leaves the device - the model, the libraries and the UI all run
+from `python -m http.server 8000` with no network access.
+
+---
+
 ## Project structure
 
 ```
@@ -26,6 +40,8 @@ sentinels/
 ├── index.html                     # App shell (offline entry point)
 ├── manifest.json                  # PWA manifest
 ├── sw.js                          # Service worker (cache-first, sentinels-v1)
+├── documentation.pdf              # Written project documentation
+├── presentation.pdf               # Project slide deck
 ├── lib/
 │   ├── tf.min.js                  # TensorFlow.js (local copy)
 │   └── teachablemachine-image.min.js
@@ -35,7 +51,8 @@ sentinels/
 │   └── weights.bin                # Exported weights
 ├── arduino/                       # Arduino Uno R3 firmware
 ├── scripts/
-│   └── verify_model.py            # Model integrity checker
+│   ├── verify_model.py            # Model integrity checker
+│   └── build_docs.py              # Regenerates the two PDFs
 └── .gitignore
 ```
 
