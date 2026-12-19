@@ -1,68 +1,42 @@
 /* ============================================================================
-   Sentinels of the Field — Merged Full Arduino Uno R3 Firmware
+   Sentinels of the Field — Output-Only Arduino Uno R3 Actuator Controller
    ----------------------------------------------------------------------------
-   Board      : Arduino Uno R3 (ATmega328P)
-   Baud Rate  : 115200 baud, 8N1, ASCII lines ending \n (\r ignored)
-   Boot Line  : READY,SENTINELS,UNO
+   Architecture: Camera-Only Edge AI (Laptop) -> Web Serial -> Arduino Uno R3
+   Board       : Arduino Uno R3 (ATmega328P)
+   Baud Rate   : 115200 baud, 8N1, ASCII lines ending \n (\r ignored)
+   Boot Line   : READY,SENTINELS,UNO
 
-   Pin Map (Fixed):
-     D0 (RX), D1 (TX) : USB Serial (do not attach sensors)
-     D2               : HC-SR04 Left TRIG (OUTPUT)
-     D3               : HC-SR04 Left ECHO (INPUT)
-     D4               : HC-SR04 Right TRIG (OUTPUT)
-     D5               : HC-SR04 Right ECHO (INPUT)
-     D6               : PIR Left OUT (INPUT_PULLUP; HIGH = motion)
-     D7               : PIR Right OUT (INPUT_PULLUP; HIGH = motion)
-     D8               : Relay IN1 — CH1 Buzzer (OUTPUT, active LOW)
-     D9               : Relay IN2 — CH2 Water pump (OUTPUT, active LOW)
-     D10              : Relay IN3 — CH3 LED strobe (OUTPUT, active LOW)
-     D11              : Relay IN4 — CH4 Repeller (OUTPUT, active LOW)
-     D13              : Built-in LED heartbeat (OUTPUT)
-     A0               : IR Module OUT (INPUT_PULLUP, active LOW by default)
-     A1               : Optional TEST button (INPUT_PULLUP, active LOW)
-     A3               : Servo signal — flag / nozzle (Servo.h, home = 90 deg)
-
-   Relay Channel Map (Canonical, Active LOW):
-     CH1 (0x01) : D8  / IN1 — Buzzer
-     CH2 (0x02) : D9  / IN2 — Water pump (+ 1N4007 flyback diode)
-     CH3 (0x04) : D10 / IN3 — LED strobe (+ 220-330 ohm if bare LED)
-     CH4 (0x08) : D11 / IN4 — Ultrasonic repeller (future)
+   Fixed Hardware Pin Map (Output-Only — NO sensor pins configured):
+     D0 (RX), D1 (TX) : USB Serial
+     D8               : Relay IN1 — CH1 Alarm Buzzer (OUTPUT, active LOW)
+     D9               : Relay IN2 — CH2 Water Sprayer Pump + 1N4007 (OUTPUT, active LOW)
+     D10              : Relay IN3 — CH3 LED Strobe Light (OUTPUT, active LOW)
+     D11              : Relay IN4 — CH4 Ultrasonic Repeller reserve (OUTPUT, active LOW)
+     D13              : Built-in LED Heartbeat (500 ms IDLE/COOLDOWN, 100 ms RUNNING/TESTING)
+     A3               : Flag / Nozzle Servo (Servo.h, 0-180 deg, home = 90 deg)
    ============================================================================ */
 
 #include <Servo.h>
 
-// --- Pin Definitions (Fixed) ---
-const uint8_t PIN_TRIG_L = 2;
-const uint8_t PIN_ECHO_L = 3;
-const uint8_t PIN_TRIG_R = 4;
-const uint8_t PIN_ECHO_R = 5;
-const uint8_t PIN_PIR_L  = 6;
-const uint8_t PIN_PIR_R  = 7;
-
+// --- Fixed Output Pin Definitions (NO sensor pins configured) ---
 const uint8_t RELAY_PINS[4] = { 8, 9, 10, 11 }; // CH1..CH4 (Active LOW)
-const uint8_t PIN_HB     = LED_BUILTIN;         // D13
-const uint8_t PIN_IR     = A0;
-const uint8_t PIN_BTN    = A1;
-const uint8_t PIN_SERVO  = A3;
+const uint8_t PIN_HB        = LED_BUILTIN;      // D13
+const uint8_t PIN_SERVO     = A3;
 
-// --- Tunable Constants (Exact Spec Values) ---
-const uint32_t SEQ_MS             = 6000;  // sequence ON duration
-const uint32_t COOLDOWN_MS        = 3000;  // rest after DONE,SEQ
-const uint32_t MOTION_INTERVAL_MS = 2000;  // min time between MOTION events
-const uint16_t DIST_TRIGGER_CM    = 200;   // ultrasonic presence threshold
-const uint32_t TEST_STEP_MS       = 800;   // per-relay test pulse
-const uint32_t TELEMETRY_MS       = 1000;  // SENSORS period while streaming
-const uint32_t IR_DEBOUNCE_MS     = 500;   // input-only IR/DETECTED debounce (informational)
-const uint32_t SCARE_DEBOUNCE_MS  = 1000;  // min time between local IR SCARE fires
-const uint32_t PIR_WARMUP_MS      = 0;     // set to 30000 if PIRs false-trigger at boot
-const bool     IR_ACTIVE_LOW      = true;  // flip to false if IR module is active HIGH
-const int      SERVO_MIN = 0, SERVO_MAX = 180, SERVO_HOME = 90;
+// --- Timing & Servo Constants ---
+const uint32_t SEQ_MS        = 6000UL; // Fixed sequence ON duration
+const uint32_t COOLDOWN_MS   = 3000UL; // Rest period after DONE,SEQ
+const uint32_t TEST_STEP_MS  = 800UL;  // Per-relay test pulse
+const uint32_t TEST_SERVO_MS = 2000UL; // Servo sweep duration in TEST
+const uint32_t HB_SERIAL_MS  = 2000UL; // Serial HB,<millis> period in all states
+const uint32_t SERVO_STEP_MS = 20UL;   // 50 Hz servo update cadence
+
+const int SERVO_MIN  = 0;
+const int SERVO_MAX  = 180;
+const int SERVO_HOME = 90;
 
 // --- Channel Bit Masks ---
-const uint8_t CH1      = 0x01; // buzzer
-const uint8_t CH2      = 0x02; // pump
-const uint8_t CH3      = 0x04; // LED
-const uint8_t CH4      = 0x08; // repeller
+const uint8_t CH2      = 0x02; // Water pump
 const uint8_t MASK_ALL = 0x0F;
 
 // --- State Machine ---
@@ -72,38 +46,30 @@ SystemState state = IDLE;
 Servo servo;
 
 // --- Runtime State ---
-bool streamOn = true;
-uint8_t lastSeq = 0;
-
-uint32_t seqStart = 0;
-uint8_t activeMask = 0;
+uint8_t lastSeq      = 0;
+uint8_t activeMask   = 0;
+uint32_t seqStart    = 0;
 uint32_t cooldownEnd = 0;
-uint32_t testStart = 0;
-int8_t lastTestStep = -1;
+uint32_t testStart   = 0;
+int8_t lastTestStep  = -1;
 
-// Sensor state
-bool pirL = false, pirR = false;
-int distL = -1, distR = -1;
-bool irHit = false, irPrev = false;
-bool btnPrev = true; // INPUT_PULLUP: HIGH = not pressed
+// Heartbeat & Servo update timers
+uint32_t lastLedToggle = 0;
+bool ledLevel          = false;
+uint32_t lastSerialHb  = 0;
+uint32_t lastServoTick = 0;
+int lastServoAngle     = SERVO_HOME;
 
-// Timers
-uint32_t lastTelemetry = 0;
-uint32_t lastMotion    = 0;
-uint32_t lastScare     = 0;
-uint32_t lastTestBtn   = 0;
-uint32_t lastHb        = 0;
-bool hbLevel           = false;
-
-// Serial command buffer (48+ bytes, low RAM)
-const uint8_t CMD_BUF_SIZE = 52;
+// Serial command buffer (48-byte payload + null terminator)
+const uint8_t CMD_BUF_SIZE = 49;
 char cmdBuf[CMD_BUF_SIZE];
 uint8_t cmdLen = 0;
+bool cmdOverflow = false;
 
-// --- Relay Helpers ---
+// --- Relay & Servo Helpers ---
 void allRelaysOff() {
   for (uint8_t i = 0; i < 4; i++) {
-    digitalWrite(RELAY_PINS[i], HIGH);
+    digitalWrite(RELAY_PINS[i], HIGH); // Active LOW: HIGH = OFF
   }
 }
 
@@ -111,6 +77,14 @@ void applyMask(uint8_t mask) {
   for (uint8_t i = 0; i < 4; i++) {
     bool on = (mask & (1 << i)) != 0;
     digitalWrite(RELAY_PINS[i], on ? LOW : HIGH);
+  }
+}
+
+void writeServoSafe(int angle) {
+  int clamped = constrain(angle, SERVO_MIN, SERVO_MAX);
+  if (clamped != lastServoAngle) {
+    servo.write(clamped);
+    lastServoAngle = clamped;
   }
 }
 
@@ -127,63 +101,15 @@ void printMask(uint8_t mask) {
   Serial.println();
 }
 
-// --- Servo Triangular Sweep ---
-int tri(uint32_t p, uint32_t period) {
+// --- Triangular Sweep (0 -> 180 -> 0 over `period` ms) ---
+int triSweep(uint32_t elapsed, uint32_t period) {
   if (period == 0) return SERVO_HOME;
-  uint32_t phase = p % period;
+  uint32_t phase = elapsed % period;
   uint32_t half = period / 2;
   if (phase < half) {
-    return (int)map((long)phase, 0, (long)half, SERVO_MIN, SERVO_MAX);
+    return (int)map((long)phase, 0L, (long)half, SERVO_MIN, SERVO_MAX);
   }
-  return (int)map((long)(phase - half), 0, (long)(period - half), SERVO_MAX, SERVO_MIN);
-}
-
-// --- Sensor Helpers ---
-int readDistanceCM(uint8_t trig, uint8_t echo) {
-  digitalWrite(trig, LOW);
-  delayMicroseconds(2);
-  digitalWrite(trig, HIGH);
-  delayMicroseconds(10);
-  digitalWrite(trig, LOW);
-  unsigned long us = pulseIn(echo, HIGH, 30000UL);
-  if (us == 0) return -1;
-  return (int)(us * 0.0343f / 2.0f);
-}
-
-void sampleUltrasonicPair() {
-  distL = readDistanceCM(PIN_TRIG_L, PIN_ECHO_L);
-  delay(15); // ~15 ms gap to avoid cross-talk
-  distR = readDistanceCM(PIN_TRIG_R, PIN_ECHO_R);
-}
-
-void pollFastSensors() {
-  pirL = (digitalRead(PIN_PIR_L) == HIGH);
-  pirR = (digitalRead(PIN_PIR_R) == HIGH);
-  irHit = IR_ACTIVE_LOW ? (digitalRead(PIN_IR) == LOW) : (digitalRead(PIN_IR) == HIGH);
-}
-
-// --- Sequence / Test Starters ---
-void startSequence(uint8_t mask) {
-  activeMask = mask;
-  lastSeq = mask;
-  applyMask(mask);
-  seqStart = millis();
-  state = RUNNING;
-}
-
-void startTest() {
-  allRelaysOff();
-  servo.write(SERVO_HOME);
-  testStart = millis();
-  lastTestStep = -1;
-  state = TESTING;
-}
-
-void stopAll() {
-  allRelaysOff();
-  servo.write(SERVO_HOME);
-  state = IDLE;
-  Serial.println(F("ACK,STOP"));
+  return (int)map((long)(phase - half), 0L, (long)(period - half), SERVO_MAX, SERVO_MIN);
 }
 
 const char* stateName(SystemState st) {
@@ -196,35 +122,44 @@ const char* stateName(SystemState st) {
   return "IDLE";
 }
 
+// --- State Transitions ---
+void startSequence(uint8_t mask) {
+  activeMask = mask;
+  lastSeq = mask;
+  applyMask(mask);
+  seqStart = millis();
+  lastServoTick = 0;
+  state = RUNNING;
+}
+
+void startTest() {
+  allRelaysOff();
+  writeServoSafe(SERVO_HOME);
+  testStart = millis();
+  lastTestStep = -1;
+  lastServoTick = 0;
+  state = TESTING;
+}
+
+void stopAll() {
+  allRelaysOff();
+  writeServoSafe(SERVO_HOME);
+  activeMask = 0;
+  state = IDLE;
+  Serial.println(F("ACK,STOP"));
+}
+
 void printStatus() {
-  pollFastSensors();
-  if (state == IDLE) {
-    sampleUltrasonicPair();
-  }
   Serial.print(F("STATUS,"));
   Serial.print(stateName(state));
-  Serial.print(F(",PIR_L="));  Serial.print(pirL ? 1 : 0);
-  Serial.print(F(",PIR_R="));  Serial.print(pirR ? 1 : 0);
-  Serial.print(F(",DIST_L=")); Serial.print(distL);
-  Serial.print(F(",DIST_R=")); Serial.print(distR);
   Serial.print(F(",SEQ="));
   printMask(lastSeq);
 }
 
-void printSensorsLine() {
-  Serial.print(F("SENSORS,PIR_L=")); Serial.print(pirL ? 1 : 0);
-  Serial.print(F(",PIR_R="));        Serial.print(pirR ? 1 : 0);
-  Serial.print(F(",DIST_L="));       Serial.print(distL);
-  Serial.print(F(",DIST_R="));       Serial.print(distR);
-  Serial.print(F(",IR="));           Serial.println(irHit ? 1 : 0);
-}
-
-// --- Serial Command Processor ---
+// --- Serial Command Parser ---
 uint8_t parseChannelMask(const char* arg) {
-  // Trim leading spaces
   while (*arg == ' ' || *arg == '\t') arg++;
   if (strncmp(arg, "ALL", 3) == 0) {
-    // Ensure "ALL" isn't followed by extra non-space junk
     char next = arg[3];
     if (next == '\0' || next == ' ' || next == '\t') {
       return MASK_ALL;
@@ -240,16 +175,13 @@ uint8_t parseChannelMask(const char* arg) {
 }
 
 void processCommand(char* raw) {
-  // Trim leading whitespace
   while (*raw == ' ' || *raw == '\t') raw++;
-  // Trim trailing whitespace
   size_t n = strlen(raw);
   while (n > 0 && (raw[n - 1] == ' ' || raw[n - 1] == '\t')) {
     raw[--n] = '\0';
   }
   if (n == 0) return;
 
-  // Uppercase in place
   for (size_t i = 0; i < n; i++) {
     if (raw[i] >= 'a' && raw[i] <= 'z') {
       raw[i] = (char)(raw[i] - 'a' + 'A');
@@ -260,12 +192,6 @@ void processCommand(char* raw) {
     Serial.println(F("PONG"));
   } else if (strcmp(raw, "STATUS?") == 0) {
     printStatus();
-  } else if (strcmp(raw, "STREAM:ON") == 0) {
-    streamOn = true;
-    Serial.println(F("ACK,STREAM,ON"));
-  } else if (strcmp(raw, "STREAM:OFF") == 0) {
-    streamOn = false;
-    Serial.println(F("ACK,STREAM,OFF"));
   } else if (strcmp(raw, "STOP") == 0) {
     stopAll();
   } else if (strcmp(raw, "TEST") == 0) {
@@ -297,183 +223,125 @@ void processCommand(char* raw) {
 void handleSerial() {
   while (Serial.available() > 0) {
     char c = (char)Serial.read();
-    if (c == '\r' || c == '\n') {
-      if (cmdLen > 0) {
+    if (c == '\r') continue;
+    if (c == '\n') {
+      if (cmdOverflow) {
+        cmdLen = 0;
+        cmdOverflow = false;
+        Serial.println(F("ERR,UNKNOWN,OVERFLOW"));
+      } else if (cmdLen > 0) {
         cmdBuf[cmdLen] = '\0';
         processCommand(cmdBuf);
         cmdLen = 0;
       }
     } else if (cmdLen < CMD_BUF_SIZE - 1) {
       cmdBuf[cmdLen++] = c;
+    } else {
+      cmdOverflow = true;
     }
   }
 }
 
-// --- State Machine Update ---
-void updateStateMachine() {
-  uint32_t now = millis();
+// --- Non-Blocking Tasks ---
+void updateHeartbeat(uint32_t now) {
+  uint32_t blinkPeriod = (state == RUNNING || state == TESTING) ? 100UL : 500UL;
+  if (now - lastLedToggle >= blinkPeriod) {
+    lastLedToggle = now;
+    ledLevel = !ledLevel;
+    digitalWrite(PIN_HB, ledLevel ? HIGH : LOW);
+  }
+  if (now - lastSerialHb >= HB_SERIAL_MS) {
+    lastSerialHb = now;
+    Serial.print(F("HB,"));
+    Serial.println(now);
+  }
+}
 
+void updateStateMachine(uint32_t now) {
   if (state == RUNNING) {
-    uint32_t t = now - seqStart;
-    if (t >= SEQ_MS) {
+    uint32_t elapsed = now - seqStart;
+    if (elapsed >= SEQ_MS) {
       allRelaysOff();
-      servo.write(SERVO_HOME);
-      state = COOLDOWN;
+      writeServoSafe(SERVO_HOME);
       cooldownEnd = now + COOLDOWN_MS;
+      state = COOLDOWN;
       Serial.println(F("DONE,SEQ"));
       return;
     }
-
-    // Servo choreography: CH2 (pump) sweeps 1-3 s; otherwise flag wave 0-2 s
-    if ((activeMask & CH2) && t >= 1000 && t < 3000) {
-      servo.write(tri(t - 1000, 2000));
-    } else if (t < 2000) {
-      servo.write(tri(t, 1000));
-    } else {
-      servo.write(SERVO_HOME);
+    if (now - lastServoTick >= SERVO_STEP_MS) {
+      lastServoTick = now;
+      if (activeMask & CH2) {
+        // CH2 pump active: wave flag 0-1 s, sweep nozzle 0->180->0 from 1-3 s, then home
+        if (elapsed < 1000UL) {
+          writeServoSafe(triSweep(elapsed, 500UL));
+        } else if (elapsed < 3000UL) {
+          writeServoSafe(triSweep(elapsed - 1000UL, 2000UL));
+        } else {
+          writeServoSafe(SERVO_HOME);
+        }
+      } else {
+        // No pump: wave flag 0-2 s, then home
+        if (elapsed < 2000UL) {
+          writeServoSafe(triSweep(elapsed, 500UL));
+        } else {
+          writeServoSafe(SERVO_HOME);
+        }
+      }
     }
   } else if (state == COOLDOWN) {
     if ((int32_t)(now - cooldownEnd) >= 0) {
       state = IDLE;
     }
   } else if (state == TESTING) {
-    uint32_t t = now - testStart;
-    uint32_t totalTestMs = 4UL * TEST_STEP_MS + 2000UL;
-    if (t >= totalTestMs) {
-      allRelaysOff();
-      servo.write(SERVO_HOME);
-      state = IDLE;
-      Serial.println(F("TEST,DONE"));
-      return;
-    }
+    uint32_t elapsed = now - testStart;
+    uint32_t relayWindow = TEST_STEP_MS * 4UL; // 3200 ms
 
-    uint8_t step = (uint8_t)(t / TEST_STEP_MS);
-    if (step < 4) {
-      if ((int8_t)step != lastTestStep) {
-        lastTestStep = (int8_t)step;
+    if (elapsed < relayWindow) {
+      int8_t step = (int8_t)(elapsed / TEST_STEP_MS);
+      if (step != lastTestStep) {
+        lastTestStep = step;
         applyMask((uint8_t)(1 << step));
-        servo.write(SERVO_HOME);
       }
-    } else {
+    } else if (elapsed < relayWindow + TEST_SERVO_MS) {
       if (lastTestStep != 4) {
         lastTestStep = 4;
         allRelaysOff();
       }
-      servo.write(tri(t - 4UL * TEST_STEP_MS, 2000));
+      if (now - lastServoTick >= SERVO_STEP_MS) {
+        lastServoTick = now;
+        writeServoSafe(triSweep(elapsed - relayWindow, TEST_SERVO_MS));
+      }
+    } else {
+      allRelaysOff();
+      writeServoSafe(SERVO_HOME);
+      state = IDLE;
+      Serial.println(F("TEST,DONE"));
     }
   }
 }
 
-// --- Sensors, IR SCARE, Optional A1 Button, MOTION & SENSORS ---
-void updateSensorsAndEvents() {
-  uint32_t now = millis();
-  pollFastSensors();
-
-  if (state == IDLE) {
-    sampleUltrasonicPair();
-  }
-
-  // Optional A1 TEST button (active LOW, high -> low edge while IDLE)
-  bool btnHigh = (digitalRead(PIN_BTN) == HIGH);
-  if (btnPrev && !btnHigh && state == IDLE && (now - lastTestBtn > 500)) {
-    lastTestBtn = now;
-    Serial.println(F("TEST,START"));
-    startTest();
-  }
-  btnPrev = btnHigh;
-
-  // IR "SCARE" local trigger (rising edge of irHit while IDLE)
-  if (!irPrev && irHit) {
-    if (state == IDLE && (now - lastScare >= SCARE_DEBOUNCE_MS)) {
-      lastScare = now;
-      uint8_t mask = (lastSeq != 0) ? lastSeq : MASK_ALL;
-      Serial.print(F("SCARE,FIRED,"));
-      printMask(mask);
-      startSequence(mask);
-    }
-  }
-  irPrev = irHit;
-
-  // MOTION event (while IDLE, max once per 2000 ms)
-  if (state == IDLE && now >= PIR_WARMUP_MS && (now - lastMotion >= MOTION_INTERVAL_MS)) {
-    bool sonL = (distL > 0 && distL < (int)DIST_TRIGGER_CM);
-    bool sonR = (distR > 0 && distR < (int)DIST_TRIGGER_CM);
-    if (pirL || pirR || sonL || sonR) {
-      lastMotion = now;
-      Serial.print(F("MOTION,PIR_L=")); Serial.print(pirL ? 1 : 0);
-      Serial.print(F(",PIR_R="));       Serial.print(pirR ? 1 : 0);
-      Serial.print(F(",DIST_L="));      Serial.print(distL);
-      Serial.print(F(",DIST_R="));      Serial.println(distR);
-    }
-  }
-
-  // SENSORS 1 Hz telemetry (every state while streamOn is true)
-  if (streamOn && (now - lastTelemetry >= TELEMETRY_MS)) {
-    lastTelemetry = now;
-    printSensorsLine();
-  }
-}
-
-// --- Heartbeat on D13 ---
-void updateHeartbeat() {
-  uint32_t now = millis();
-  uint32_t period = (state == RUNNING || state == TESTING) ? 100 : 500;
-  if (now - lastHb >= period) {
-    lastHb = now;
-    hbLevel = !hbLevel;
-    digitalWrite(PIN_HB, hbLevel ? HIGH : LOW);
-  }
-}
-
-// --- setup() — Exact Spec Order ---
+// --- Arduino Entry Points ---
 void setup() {
-  // 1. Boot-safe relay initialization: HIGH before OUTPUT
+  // Boot safety: drive relay pins HIGH before OUTPUT so active-LOW relays never chirp
   for (uint8_t i = 0; i < 4; i++) {
     digitalWrite(RELAY_PINS[i], HIGH);
     pinMode(RELAY_PINS[i], OUTPUT);
   }
-
-  // 2. Sensor & button pins
-  pinMode(PIN_TRIG_L, OUTPUT);
-  pinMode(PIN_TRIG_R, OUTPUT);
-  pinMode(PIN_ECHO_L, INPUT);
-  pinMode(PIN_ECHO_R, INPUT);
-  pinMode(PIN_PIR_L,  INPUT_PULLUP);
-  pinMode(PIN_PIR_R,  INPUT_PULLUP);
-  pinMode(PIN_IR,     INPUT_PULLUP);
-  pinMode(PIN_BTN,    INPUT_PULLUP);
-
-  // 3. Built-in LED heartbeat
   pinMode(PIN_HB, OUTPUT);
+  digitalWrite(PIN_HB, LOW);
 
-  // 4. Servo home
   servo.attach(PIN_SERVO);
   servo.write(SERVO_HOME);
+  lastServoAngle = SERVO_HOME;
 
-  // 5. Serial
   Serial.begin(115200);
-
-  // 6. Boot line
+  lastSerialHb = millis();
   Serial.println(F("READY,SENTINELS,UNO"));
-
-  // 7. Initial state
-  streamOn = true;
-  pollFastSensors();
-  irPrev = irHit;
-  btnPrev = (digitalRead(PIN_BTN) == HIGH);
-
-  uint32_t now = millis();
-  lastTelemetry = now;
-  lastMotion = 0;
-  lastScare = 0;
-  lastTestBtn = 0;
-  lastHb = now;
 }
 
-// --- Non-Blocking Main Loop ---
 void loop() {
   handleSerial();
-  updateStateMachine();
-  updateSensorsAndEvents();
-  updateHeartbeat();
+  uint32_t now = millis();
+  updateHeartbeat(now);
+  updateStateMachine(now);
 }

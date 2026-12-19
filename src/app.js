@@ -1,8 +1,7 @@
 /* ============================================================
-   Sentinels of the Field — Offline-First PWA & Arduino Uno Link
+   Sentinels of the Field — Camera-Only AI + Arduino Uno Output Link
    Authoritative Protocol: docs/PROTOCOL.md (115200 baud, 8N1)
-   - Supports Input-Only firmware (READY,SENSORS,UNO) and
-     Full firmware (READY,SENTINELS,UNO) with automatic detection
+   - Output-only Arduino Uno R3 controller (READY,SENTINELS,UNO)
    - 5-Class Teachable Machine Vision (Monkey, Birds, Rodents, Human, Normal)
    - Human Safety Shield, Simulation Lock, Anti-Habituation Escalation
    - Zero external URLs, zero CDNs, fully offline-capable
@@ -17,17 +16,14 @@
   // ---------------- Protocol & Hardware Constants ----------------
   const SERIAL_BAUD = 115200;
   const HANDSHAKE_TIMEOUT_MS = 3000;
-  const STALE_TIMEOUT_MS = 5000;
-  const SENSORS_FALLBACK_MS = 1500;
-  const STATUS_POLL_INTERVAL_MS = 1000;
+  const STALE_TIMEOUT_MS = 6000;      // Uno sends HB,<ms> every 2 s; stale after 6 s silence
   const WRITE_TIMEOUT_MS = 1500;
-  const HW_SEQ_MS = 6000;        // Fixed in Sentinels.ino (SEQ_MS = 6000)
+  const HW_SEQ_MS = 6000;             // Fixed in Sentinels.ino (SEQ_MS = 6000)
   const HW_SEQ_WATCHDOG_MS = 7200;
-  const HW_COOLDOWN_MS = 3000;   // Fixed in Sentinels.ino (COOLDOWN_MS = 3000)
-  const HW_CYCLE_MIN_MS = 9000;  // 6 s run + 3 s cooldown
-  const HW_TEST_MS = 5200;       // 4 * 800 ms + 2000 ms servo sweep
+  const HW_COOLDOWN_MS = 3000;        // Fixed in Sentinels.ino (COOLDOWN_MS = 3000)
+  const HW_CYCLE_MIN_MS = 9000;       // 6 s run + 3 s cooldown
+  const HW_TEST_MS = 5200;            // 4 * 800 ms + 2000 ms servo sweep
   const HW_TEST_WATCHDOG_MS = 7200;
-  const DIST_TRIGGER_CM = 200;
 
   // Canonical 5-class order (auto-normalizes Teachable Machine label variants)
   const CLASSES = [
@@ -38,13 +34,13 @@
     { key: "Normal",  label: "Normal",  icon: "🌿", type: "safe"  }
   ];
 
-  // Authoritative pin & channel map from Circuit & Firmware Spec
+  // Authoritative pin & channel map matching Sentinels.ino
   const DEVICES = [
-    { id: 1, name: "Alarm Buzzer",        pin: "CH1 · D8",   icon: "🔔", desc: "Acoustic alarm buzzer (Active LOW)",    relay: true  },
-    { id: 2, name: "Water Sprayer Pump",  pin: "CH2 · D9",   icon: "💧", desc: "5V pump + 1N4007 flyback diode",       relay: true  },
-    { id: 3, name: "LED Strobe Light",    pin: "CH3 · D10",  icon: "💡", desc: "Visual strobe (220–330 Ω if bare)",     relay: true  },
-    { id: 4, name: "Ultrasonic Repeller", pin: "CH4 · D11",  icon: "📡", desc: "25–40 kHz repeller (future CH4)",       relay: true  },
-    { id: 5, name: "Flag & Nozzle Servo", pin: "Servo · A3", icon: "🚩", desc: "Auto-waves during SEQ & TEST (90° home)", relay: false }
+    { id: 1, name: "Alarm Buzzer",        pin: "CH1 · D8",   icon: "🔔", desc: "Acoustic alarm buzzer (Active LOW)",     relay: true  },
+    { id: 2, name: "Water Sprayer Pump",  pin: "CH2 · D9",   icon: "💧", desc: "5V pump + 1N4007 flyback diode",        relay: true  },
+    { id: 3, name: "LED Strobe Light",    pin: "CH3 · D10",  icon: "💡", desc: "Visual strobe (220–330 Ω if bare)",      relay: true  },
+    { id: 4, name: "Ultrasonic Repeller", pin: "CH4 · D11",  icon: "📡", desc: "Reserve / future channel (Active LOW)",  relay: true  },
+    { id: 5, name: "Flag & Nozzle Servo", pin: "Servo · A3", icon: "🚩", desc: "Auto-driven during SEQ & TEST (90° home)", relay: false }
   ];
 
   const SETTINGS_SPEC = [
@@ -60,7 +56,7 @@
     { key: "maxDev",   label: "Max channels per SEQ",      step: 1,    min: 1,   max: 4    }
   ];
 
-  const FULL_STATES = new Set(["IDLE", "RUNNING", "COOLDOWN", "TESTING"]);
+  const UNO_STATES = new Set(["IDLE", "RUNNING", "COOLDOWN", "TESTING"]);
 
   // ---------------- Pure Protocol Parser ----------------
   function parseChannels(str) {
@@ -83,22 +79,9 @@
     return "SEQ:" + clean.join(",");
   }
 
-  function parseKeyValues(tokens) {
-    const out = {};
-    for (const tok of tokens) {
-      const idx = tok.indexOf("=");
-      if (idx > 0) {
-        const k = tok.slice(0, idx).trim().toUpperCase();
-        const v = tok.slice(idx + 1).trim();
-        out[k] = v;
-      }
-    }
-    return out;
-  }
-
   /**
-   * Authoritative line parser per docs/PROTOCOL.md.
-   * Handles comma-containing SEQ=1,3,4 inside full STATUS lines safely.
+   * Authoritative line parser for Output-Only Sentinels.ino.
+   * Handles READY, HB, PONG, STATUS, ACK, DONE, TEST, and ERR lines.
    */
   function parseUnoLine(rawLine) {
     const line = String(rawLine || "").replace(/\r/g, "").trim();
@@ -106,28 +89,25 @@
 
     const upper = line.toUpperCase();
 
-    if (upper === "READY,SENSORS,UNO") return { type: "READY", firmware: "input", raw: line };
-    if (upper === "READY,SENTINELS,UNO") return { type: "READY", firmware: "full", raw: line };
+    if (upper === "READY,SENTINELS,UNO") return { type: "READY", firmware: "output", raw: line };
     if (upper.startsWith("READY,")) return { type: "READY", firmware: "unknown", raw: line };
 
+    if (upper.startsWith("HB,")) {
+      const ms = Number(line.slice(3).trim());
+      return { type: "HB", unoMillis: isNaN(ms) ? 0 : ms, raw: line };
+    }
+
     if (upper === "PONG") return { type: "PONG", raw: line };
-    if (upper === "IR,DETECTED") return { type: "IR_DETECTED", raw: line };
     if (upper === "DONE,SEQ") return { type: "DONE_SEQ", raw: line };
     if (upper === "ACK,STOP") return { type: "ACK_STOP", raw: line };
     if (upper === "ACK,TEST") return { type: "ACK_TEST", raw: line };
-    if (upper === "TEST,START") return { type: "TEST_START", raw: line };
     if (upper === "TEST,DONE") return { type: "TEST_DONE", raw: line };
-    if (upper === "ACK,STREAM,ON") return { type: "ACK_STREAM", on: true, raw: line };
-    if (upper === "ACK,STREAM,OFF") return { type: "ACK_STREAM", on: false, raw: line };
 
     if (upper.startsWith("ACK,SEQ,")) {
       const rest = line.slice(8).trim();
       return { type: "ACK_SEQ", channels: parseChannels(rest), rawChannels: rest, raw: line };
     }
-    if (upper.startsWith("SCARE,FIRED,")) {
-      const rest = line.slice(12).trim();
-      return { type: "SCARE_FIRED", channels: parseChannels(rest), rawChannels: rest, raw: line };
-    }
+
     if (upper.startsWith("ERR,")) {
       const parts = line.split(",");
       const code = (parts[1] || "").trim().toUpperCase();
@@ -135,19 +115,8 @@
       return { type: "ERR", code, detail, raw: line };
     }
 
-    if (upper.startsWith("SENSORS,")) {
-      const fields = parseKeyValues(line.slice(8).split(","));
-      return { type: "SENSORS", fields, raw: line };
-    }
-
-    if (upper.startsWith("MOTION,")) {
-      const fields = parseKeyValues(line.slice(7).split(","));
-      return { type: "MOTION", fields, raw: line };
-    }
-
     if (upper.startsWith("STATUS,")) {
       let body = line.slice(7);
-      // Extract trailing SEQ=... (which may itself contain commas like SEQ=1,3,4)
       let lastSeqRaw = null;
       const seqIdx = body.toUpperCase().indexOf(",SEQ=");
       if (seqIdx >= 0) {
@@ -158,23 +127,12 @@
         body = "";
       }
 
-      const tokens = body ? body.split(",") : [];
-      let unoState = null;
-      let startIdx = 0;
-      if (tokens.length > 0 && !tokens[0].includes("=")) {
-        const maybeState = tokens[0].trim().toUpperCase();
-        if (FULL_STATES.has(maybeState)) {
-          unoState = maybeState;
-          startIdx = 1;
-        }
-      }
-      const fields = parseKeyValues(tokens.slice(startIdx));
-      const inferredFirmware = unoState ? "full" : (fields.IR !== undefined ? "input" : "unknown");
+      const firstTok = (body.split(",")[0] || "").trim().toUpperCase();
+      const unoState = UNO_STATES.has(firstTok) ? firstTok : null;
+
       return {
         type: "STATUS",
         unoState,
-        inferredFirmware,
-        fields,
         lastSeq: lastSeqRaw !== null ? parseChannels(lastSeqRaw) : null,
         lastSeqRaw,
         raw: line
@@ -199,34 +157,22 @@
     modelStatus: "loading",  // loading | ready | missing
     stream: null,
 
-    // Unified Uno connection & firmware state
+    // Uno Output Link state
     uno: {
-      connState: "disconnected", // disconnected | connecting | connected-input | connected-full | stale
-      firmware: "none",          // none | unknown | input | full
+      connState: "disconnected", // disconnected | connecting | connected | stale
       unoState: "IDLE",          // IDLE | RUNNING | COOLDOWN | TESTING
       handshakeOk: false,
       lastLineAt: 0,
-      lastSensorsAt: 0,
+      lastUnoMillis: 0,
       lastPingSentAt: 0,
       lastPingRttMs: null,
       lastSeqMask: []
     },
 
-    // Live sensor telemetry
-    sensors: {
-      pirL: 0,
-      pirR: 0,
-      distL: -1,
-      distR: -1,
-      ir: 0,
-      irFlashUntil: 0,
-      motionFlashUntil: 0
-    },
-
-    // Active actuator state (physical on full firmware, or clearly-labeled virtual simulation)
+    // Active actuator state (physical on Uno, or clearly-labeled virtual simulation)
     act: {
       kind: "idle",        // idle | seq | test | cooldown
-      origin: "none",      // none | host | uno-ir | uno-btn | virtual | dry-run
+      origin: "none",      // none | host | virtual
       channels: [],        // active CH1..CH4
       servoActive: false,
       startedAt: 0,
@@ -238,16 +184,17 @@
       virtualTimers: []
     },
 
-    en: { 1: true, 2: true, 3: true, 4: true, 5: true },
+    // CH1-CH3 enabled by default; CH4 (reserve) unchecked by default
+    en: { 1: true, 2: true, 3: true, 4: false },
 
     cfg: {
-      thr: 0.85,
+      thr: 0.80,
       close: 0.90,
       humanThr: 0.50,
       frames: 3,
       dwell: 6,
       pause: 3,
-      check: 6,
+      check: 5,
       still: 30,
       clear: 12,
       maxDev: 3
@@ -266,7 +213,6 @@
       n: 0
     },
 
-    motionBusy: false,
     logFilter: "all"
   };
 
@@ -283,7 +229,6 @@
         localStorage.setItem("sentinels_log_v3", JSON.stringify(LOG));
         return;
       } catch (_) {
-        // Handle localStorage quota gracefully by trimming older entries
         if (LOG.length <= 20) return;
         LOG.length = Math.floor(LOG.length / 2);
       }
@@ -345,9 +290,6 @@
       this.abortCtrl = null;
       this.handshakeTimer = null;
       this.healthTimer = null;
-      this.lastStatusPollAt = 0;
-      this.streamOnAcked = false;
-      this.suppressNextStreamUnknown = false;
     }
 
     isSupported() {
@@ -356,7 +298,7 @@
 
     isConnected() {
       return this.port !== null && !this.closing &&
-        (S.uno.connState === "connected-input" || S.uno.connState === "connected-full" || S.uno.connState === "stale");
+        (S.uno.connState === "connected" || S.uno.connState === "stale");
     }
 
     async connect() {
@@ -373,10 +315,8 @@
       this.transitioning = true;
       this.closing = false;
       S.uno.connState = "connecting";
-      S.uno.firmware = "unknown";
       S.uno.handshakeOk = false;
       S.uno.lastLineAt = 0;
-      S.uno.lastSensorsAt = 0;
       this.onStateChange();
 
       try {
@@ -392,7 +332,6 @@
         this.writer = port.writable ? port.writable.getWriter() : null;
         this.abortCtrl = new AbortController();
 
-        // Listen for physical USB cable unplug
         if (navigator.serial && typeof navigator.serial.addEventListener === "function") {
           navigator.serial.addEventListener("disconnect", (ev) => {
             if (ev.target === this.port) {
@@ -403,11 +342,9 @@
           }, { signal: this.abortCtrl.signal });
         }
 
-        // Start newline-buffered reader BEFORE/WHILE waiting for READY
         this.readLoopPromise = this._readLoop(port);
         log(`[HW] Serial port opened (${SERIAL_BAUD} baud, 8N1) — waiting for READY…`, "serial");
 
-        // Handshake fallback if READY is missed after 3 s
         this._clearTimers();
         this.handshakeTimer = setTimeout(() => {
           if (!this.port || this.closing) return;
@@ -419,7 +356,6 @@
           }
         }, HANDSHAKE_TIMEOUT_MS);
 
-        // 1 s health check & full-firmware STATUS? fallback ticker
         this.healthTimer = setInterval(() => this._healthTick(), 1000);
 
         this.transitioning = false;
@@ -428,7 +364,6 @@
       } catch (e) {
         this.transitioning = false;
         S.uno.connState = "disconnected";
-        S.uno.firmware = "none";
         if (e && e.name === "NotFoundError") {
           log("[HW] No serial port selected — staying in Virtual mode", "serial");
         } else if (e && e.name === "NetworkError") {
@@ -476,7 +411,6 @@
         try { reader.releaseLock(); } catch (_) {}
         if (this.reader === reader) this.reader = null;
         if (!this.closing && this.port === port) {
-          // Read loop ended naturally (port unplugged / closed externally)
           this.disconnect("stream-ended");
         }
       }
@@ -485,26 +419,12 @@
     _healthTick() {
       if (!this.port || this.closing) return;
       const now = Date.now();
-
-      // Detect stale link after 5 s of silence once connected
       if (S.uno.lastLineAt > 0 && (now - S.uno.lastLineAt) > STALE_TIMEOUT_MS) {
         if (S.uno.connState !== "stale") {
           S.uno.connState = "stale";
-          log("[ALERT] [HW] Uno heartbeat stale (> 5 s without serial data)", "alert");
+          log("[ALERT] [HW] Uno heartbeat stale (> 6 s without serial data)", "alert");
           this.onStateChange();
         }
-      }
-
-      // Full firmware currently has no 1 s SENSORS stream: poll STATUS? at 1 Hz
-      // when > 1.5 s since last SENSORS line. Stops automatically once merged.
-      if (
-        S.uno.firmware === "full" &&
-        (now - S.uno.lastSensorsAt) > SENSORS_FALLBACK_MS &&
-        (now - this.lastStatusPollAt) >= STATUS_POLL_INTERVAL_MS &&
-        this.writePendingCount === 0
-      ) {
-        this.lastStatusPollAt = now;
-        this.send("STATUS?", { quiet: true });
       }
     }
 
@@ -523,7 +443,6 @@
       if (!clean) return false;
       if (!this.port || !this.writer || this.closing) return false;
 
-      // Cap pending non-urgent writes so the queue can never flood
       if (!urgent && this.writePendingCount >= 6) {
         if (!quiet) log(`[HW] Dropped TX (${clean}) — write queue busy`, "serial");
         return false;
@@ -531,7 +450,7 @@
 
       const bytes = enc.encode(clean + "\n");
 
-      // Urgent STOP bypasses any stalled queue so Emergency Stop never hangs
+      // Urgent STOP bypasses any stalled queue so Emergency Stop & Human Shield never hang
       if (urgent) {
         try {
           if (!quiet) log("[HW] TX " + clean + " (URGENT)", "serial");
@@ -583,14 +502,12 @@
 
       const port = this.port;
 
-      // Best-effort STOP on clean user disconnect ONLY for full firmware
-      if (reason === "user" && S.uno.firmware === "full" && this.writer) {
+      if (reason === "user" && this.writer) {
         try {
           await this._writeWithTimeout(this.writer, enc.encode("STOP\n"));
         } catch (_) {}
       }
 
-      // Cancel reader first so port.close() will succeed
       if (this.reader) {
         try { await this.reader.cancel(); } catch (_) {}
       }
@@ -613,7 +530,6 @@
       this.port = null;
       this.writePendingCount = 0;
       this.writeChain = Promise.resolve();
-      this.suppressNextStreamUnknown = false;
 
       clearActuatorState();
       if (S.mode === "auto") {
@@ -622,11 +538,10 @@
       }
 
       S.uno.connState = "disconnected";
-      S.uno.firmware = "none";
       S.uno.unoState = "IDLE";
       S.uno.handshakeOk = false;
       S.uno.lastLineAt = 0;
-      S.uno.lastSensorsAt = 0;
+      S.uno.lastUnoMillis = 0;
       S.uno.lastPingRttMs = null;
 
       this.closing = false;
@@ -690,7 +605,6 @@
     if (origin === "host") a.lastHostSeqAt = now;
     S.uno.unoState = "RUNNING";
 
-    // Watchdog in case DONE,SEQ is lost
     a.watchdogTimer = setTimeout(() => {
       if (S.act.kind === "seq" && S.act.origin === origin) {
         log("[HW] Sequence watchdog elapsed (DONE,SEQ not seen) — entering cooldown", "serial");
@@ -723,30 +637,10 @@
   }
 
   // ---------------- Incoming Uno Line Handler ----------------
-  function applySensorFields(fields) {
-    if (!fields) return;
-    if (fields.PIR_L !== undefined) S.sensors.pirL = Number(fields.PIR_L) ? 1 : 0;
-    if (fields.PIR_R !== undefined) S.sensors.pirR = Number(fields.PIR_R) ? 1 : 0;
-    if (fields.DIST_L !== undefined) {
-      const v = Number(fields.DIST_L);
-      S.sensors.distL = isNaN(v) ? -1 : v;
-    }
-    if (fields.DIST_R !== undefined) {
-      const v = Number(fields.DIST_R);
-      S.sensors.distR = isNaN(v) ? -1 : v;
-    }
-    if (fields.IR !== undefined) S.sensors.ir = Number(fields.IR) ? 1 : 0;
-  }
-
-  function markUnoAlive(inferredFw = null) {
-    const now = Date.now();
-    S.uno.lastLineAt = now;
-    if (inferredFw === "input" || inferredFw === "full") {
-      S.uno.firmware = inferredFw;
-    }
+  function markUnoAlive() {
+    S.uno.lastLineAt = Date.now();
     if (unoLink.port || S.uno.connState !== "disconnected") {
-      if (S.uno.firmware === "full") S.uno.connState = "connected-full";
-      else if (S.uno.firmware === "input") S.uno.connState = "connected-input";
+      S.uno.connState = "connected";
     }
   }
 
@@ -758,21 +652,23 @@
       clearActuatorState();
       S.uno.handshakeOk = false;
       S.uno.unoState = "IDLE";
-      markUnoAlive(msg.firmware);
-      log(`[HW] RX ${msg.raw} — detected ${msg.firmware.toUpperCase()} firmware`, "serial");
+      markUnoAlive();
+      log(`[HW] RX ${msg.raw} — Output Controller ready`, "serial");
 
-      // Handshake per docs/PROTOCOL.md §4.2
       S.uno.lastPingSentAt = Date.now();
       unoLink.send("PING");
       unoLink.send("STATUS?");
-      // Input-only uses STREAM:ON; old full firmware returns ERR,UNKNOWN,STREAM:ON (silently ignored)
-      unoLink.suppressNextStreamUnknown = (msg.firmware === "full");
-      unoLink.send("STREAM:ON");
       paint();
       return;
     }
 
     markUnoAlive();
+
+    if (msg.type === "HB") {
+      S.uno.lastUnoMillis = msg.unoMillis;
+      paint();
+      return;
+    }
 
     if (msg.type === "PONG") {
       S.uno.handshakeOk = true;
@@ -787,72 +683,15 @@
       return;
     }
 
-    if (msg.type === "ACK_STREAM") {
-      log(`[HW] RX ${msg.raw}`, "serial");
-      paint();
-      return;
-    }
-
-    if (msg.type === "SENSORS") {
-      S.uno.lastSensorsAt = Date.now();
-      if (S.uno.firmware === "unknown") markUnoAlive("input");
-      applySensorFields(msg.fields);
-      paint();
-      return;
-    }
-
     if (msg.type === "STATUS") {
-      if (msg.inferredFirmware !== "unknown" && S.uno.firmware === "unknown") {
-        markUnoAlive(msg.inferredFirmware);
-        log(`[HW] Inferred ${msg.inferredFirmware.toUpperCase()} firmware from STATUS`, "serial");
-      }
+      S.uno.handshakeOk = true;
       if (msg.unoState) {
         S.uno.unoState = msg.unoState;
         if (msg.unoState === "IDLE" && (S.act.kind === "seq" || S.act.kind === "test")) {
-          // Hardware returned to IDLE cleanly
           clearActuatorState();
         }
       }
       if (msg.lastSeq !== null) S.uno.lastSeqMask = msg.lastSeq;
-      applySensorFields(msg.fields);
-      paint();
-      return;
-    }
-
-    if (msg.type === "MOTION") {
-      applySensorFields(msg.fields);
-      S.sensors.motionFlashUntil = Date.now() + 2500;
-      handleMotionEvent(msg);
-      paint();
-      return;
-    }
-
-    if (msg.type === "IR_DETECTED") {
-      S.sensors.ir = 1;
-      S.sensors.irFlashUntil = Date.now() + 2200;
-      log("[ALERT] [HW] RX IR,DETECTED (touchless trigger — input-only has no outputs)", "alert");
-      setTimeout(() => {
-        if (Date.now() >= S.sensors.irFlashUntil) {
-          S.sensors.ir = 0;
-          paint();
-        }
-      }, 2300);
-      paint();
-      return;
-    }
-
-    if (msg.type === "SCARE_FIRED") {
-      // Full firmware fired a local IR sequence before host could veto
-      S.sensors.ir = 1;
-      S.sensors.irFlashUntil = Date.now() + 2500;
-      const chs = msg.channels.length ? msg.channels : [1, 2, 3, 4];
-      beginTrackedSequence(chs, "uno-ir", HW_SEQ_MS);
-      log(`[ALERT] [HW] RX ${msg.raw} — Uno fired local IR pulse on CH ${chs.join(",")} (first pulse happens locally; press STOP to halt)`, "alert");
-      // If a human is currently visible, immediately send STOP to halt the remainder of the pulse
-      if (isHumanBlocking() && S.uno.firmware === "full") {
-        log("[ALERT] Human in view during local IR SCARE — sending urgent STOP", "alert");
-        unoLink.send("STOP", { urgent: true });
-      }
       paint();
       return;
     }
@@ -868,7 +707,6 @@
     if (msg.type === "DONE_SEQ") {
       log("[HW] RX DONE,SEQ — relays OFF, servo home, entering 3 s cooldown", "serial");
       enterCooldown(HW_COOLDOWN_MS);
-      // Advance Auto Guard to pause/check if it was waiting on this hardware run
       if (S.mode === "auto" && S.A.phase === "run") {
         const now = Date.now();
         S.A.phase = "pause";
@@ -887,8 +725,8 @@
       return;
     }
 
-    if (msg.type === "ACK_TEST" || msg.type === "TEST_START") {
-      beginTrackedTest(msg.type === "TEST_START" ? "uno-btn" : "host");
+    if (msg.type === "ACK_TEST") {
+      beginTrackedTest("host");
       log(`[HW] RX ${msg.raw} — sequential health test running (~5.2 s)`, "serial");
       paint();
       return;
@@ -903,11 +741,6 @@
     }
 
     if (msg.type === "ERR") {
-      // Silently ignore expected ERR,UNKNOWN,STREAM:ON on older full firmware
-      if (msg.code === "UNKNOWN" && msg.detail.toUpperCase() === "STREAM:ON" && unoLink.suppressNextStreamUnknown) {
-        unoLink.suppressNextStreamUnknown = false;
-        return;
-      }
       if (msg.code === "BUSY") {
         log("[ALERT] [HW] RX ERR,BUSY — Uno is currently running a sequence or test; waiting", "alert");
         paint();
@@ -921,66 +754,9 @@
     log(`[HW] RX ${msg.raw}`, "serial");
   }
 
-  // ---------------- Motion -> AI -> Deterrence Pipeline ----------------
-  async function handleMotionEvent(msg, isSimulatedMotion = false) {
-    const tag = isSimulatedMotion ? "[VIRTUAL MOTION]" : "[HW] RX";
-    log(`[ALERT] ${tag} ${msg.raw}`, "alert");
-
-    if (S.motionBusy) {
-      log("[AI] Motion check skipped (previous classification still running)", "info");
-      return;
-    }
-    if (S.simLock) {
-      log("[AI] AI check skipped (Simulation Lock active)", "info");
-      return;
-    }
-    const video = $("camVideo");
-    if (!S.stream || !video) {
-      log("[AI] AI check skipped (camera is off)", "info");
-      return;
-    }
-    if (!S.model) {
-      log("[AI] AI check skipped (AI model not ready)", "info");
-      return;
-    }
-
-    S.motionBusy = true;
-    try {
-      const res = await detectFrame(video);
-      if (res) Object.assign(S.probs, res);
-      updateLight();
-      const pct = Math.round(S.topVal * 100);
-      log(`[AI] Motion frame classified -> ${S.top} (${pct}%)`, "info");
-
-      // 1. Human safety always takes priority
-      if (isHumanBlocking()) {
-        enforceHumanSafety();
-        paint();
-        return;
-      }
-
-      // 2. Auto Guard decision on pest detection
-      const isPest = (S.top === "Monkey" || S.top === "Birds" || S.top === "Rodents") && S.topVal >= S.cfg.thr;
-      if (!isPest) {
-        log(`[AI] No pest above threshold (${Math.round(S.cfg.thr * 100)}%) — holding`, "info");
-        paint();
-        return;
-      }
-
-      if (S.mode !== "auto") {
-        log(`[AI] Pest ${S.top} (${pct}%) spotted, but Auto Guard is OFF — manual action required`, "alert");
-        paint();
-        return;
-      }
-
-      // Trigger Auto Guard escalation / deterrence respecting firmware & rate limits
-      triggerAutoDeterrenceFromPipeline(S.top, pct);
-    } catch (e) {
-      log("[AI] Motion classification error: " + e.message, "alert");
-    } finally {
-      S.motionBusy = false;
-      paint();
-    }
+  // ---------------- Anti-Habituation & Deterrence Triggers ----------------
+  function getCheckedRelayChannels() {
+    return DEVICES.filter((d) => d.relay && S.en[d.id]).map((d) => d.id);
   }
 
   function pickRotatedChannels(level) {
@@ -990,6 +766,20 @@
     let pool = en.filter((d) => !S.A.last.includes(d.id));
     if (pool.length < count) pool = en;
     const chosen = pool.slice().sort(() => Math.random() - 0.5).slice(0, count).map((d) => d.id).sort((a, b) => a - b);
+
+    // Avoid repeating the exact previous combo when other combinations exist
+    if (
+      en.length > count &&
+      S.A.last.length === chosen.length &&
+      chosen.every((v, idx) => v === S.A.last[idx])
+    ) {
+      const alt = en.filter((d) => !chosen.includes(d.id));
+      if (alt.length > 0) {
+        chosen[chosen.length - 1] = alt[0].id;
+        chosen.sort((a, b) => a - b);
+      }
+    }
+
     S.A.last = chosen.slice();
     return chosen;
   }
@@ -1002,7 +792,7 @@
     return true;
   }
 
-  function triggerAutoDeterrenceFromPipeline(pestName, pct) {
+  function triggerAutoDeterrence(pestName, pct) {
     if (isHumanBlocking()) {
       enforceHumanSafety();
       return;
@@ -1017,18 +807,12 @@
 
     const conn = S.uno.connState;
 
-    if (conn === "connected-input") {
-      log(`[AI] Dry-run: AI confirmed ${pestName} (${pct}%) — outputs offline (input-only firmware); no SEQ sent`, "alert");
-      S.A.devs = channels;
-      return;
-    }
-
     if (conn === "stale") {
-      log("[ALERT] Uno link is stale (> 5 s no data) — suppressed firing SEQ for safety", "alert");
+      log("[ALERT] Uno link is stale (> 6 s no data) — suppressed firing SEQ for safety", "alert");
       return;
     }
 
-    if (conn === "connected-full") {
+    if (conn === "connected") {
       if (!isHardwareCooldownClear()) {
         log("[HW] Sequence/cooldown already active — skipping duplicate SEQ", "serial");
         return;
@@ -1058,15 +842,9 @@
     log(`[AI] [virtual] Auto Level ${level} simulated CH ${channels.join(",")} for ${pestName} (${pct}%)`, "alert");
   }
 
-  // ---------------- Manual Deterrent Controls (Strictly Protocol-Gated) ----------------
-  function explainInputOnlyBlocked(actionLabel) {
-    const msg = `Outputs unavailable — input-only firmware (relays, servo, buzzer disconnected). ${actionLabel} was not sent to the Uno.`;
-    showBanner(msg, "warn");
-    log("[HW] Blocked " + actionLabel + " — input-only firmware has no physical outputs", "serial");
-  }
-
+  // ---------------- Manual Deterrent Controls ----------------
   function explainStaleBlocked(actionLabel) {
-    const msg = `Uno connection is stale (> 5 s without data). ${actionLabel} blocked for safety — check USB cable or reconnect.`;
+    const msg = `Uno connection is stale (> 6 s without data). ${actionLabel} blocked for safety — check USB cable or reconnect.`;
     showBanner(msg, "error");
     log("[ALERT] Blocked " + actionLabel + " — Uno connection stale", "alert");
   }
@@ -1080,6 +858,7 @@
     const clean = Array.from(new Set(channels.map(Number).filter((n) => n >= 1 && n <= 4))).sort((a, b) => a - b);
     if (!clean.length) {
       log(`[SYS] No channels selected for ${label}`, "info");
+      showBanner("Enable at least one relay channel (CH1–CH4) before firing.", "warn");
       return;
     }
 
@@ -1088,16 +867,12 @@
       showBanner("Uno is still connecting — wait for handshake before firing.", "warn");
       return;
     }
-    if (conn === "connected-input") {
-      explainInputOnlyBlocked(label);
-      return;
-    }
     if (conn === "stale") {
       explainStaleBlocked(label);
       return;
     }
 
-    if (conn === "connected-full") {
+    if (conn === "connected") {
       if (S.act.kind === "seq" || S.act.kind === "test") {
         showBanner("Uno is busy running an active sequence/test. Wait for DONE or press EMERGENCY STOP.", "warn");
         log(`[HW] Skipped ${label} — Uno busy (${S.act.kind})`, "serial");
@@ -1119,7 +894,7 @@
     // Disconnected => clearly labeled local Virtual Simulation using selManualDur
     const sec = Number($("selManualDur").value) || 5;
     beginTrackedSequence(clean, "virtual", sec * 1000);
-    log(`[SYS] [virtual simulation] ${label}: CH ${clean.join(",")} for ${sec}s (no hardware connected)`, "info");
+    log(`[SYS] [virtual] ${label}: CH ${clean.join(",")} for ${sec}s (no hardware connected)`, "info");
     paint();
   }
 
@@ -1129,10 +904,6 @@
       return;
     }
     const conn = S.uno.connState;
-    if (conn === "connected-input") {
-      explainInputOnlyBlocked("TEST");
-      return;
-    }
     if (conn === "stale") {
       explainStaleBlocked("TEST");
       return;
@@ -1142,7 +913,7 @@
       return;
     }
 
-    if (conn === "connected-full") {
+    if (conn === "connected") {
       if (S.act.kind === "seq" || S.act.kind === "test") {
         showBanner("Uno is already busy — wait for current sequence/test to finish or press STOP.", "warn");
         return;
@@ -1157,7 +928,7 @@
     // Virtual simulation
     clearActuatorState();
     beginTrackedTest("virtual");
-    log("[SYS] [virtual simulation] Health Test started (no hardware connected)", "info");
+    log("[SYS] [virtual] Health Test started (no hardware connected)", "info");
     [1, 2, 3, 4].forEach((ch, idx) => {
       S.act.virtualTimers.push(setTimeout(() => {
         if (S.act.kind !== "test") return;
@@ -1175,7 +946,7 @@
     S.act.virtualTimers.push(setTimeout(() => {
       if (S.act.kind !== "test") return;
       clearActuatorState();
-      log("[SYS] [virtual simulation] Health Test complete", "info");
+      log("[SYS] [virtual] Health Test complete", "info");
       paint();
     }, HW_TEST_MS));
     paint();
@@ -1186,12 +957,9 @@
     if (S.mode === "auto") S.mode = "manual";
     Object.assign(S.A, { phase: "watch", level: 0, streak: 0, devs: [] });
 
-    // Safety Rule 1 & 4: Send urgent STOP ONLY on full firmware; NEVER send STOP to input-only
-    if (S.uno.firmware === "full" && unoLink.port && !unoLink.closing) {
+    if (unoLink.port && !unoLink.closing) {
       unoLink.send("STOP", { urgent: true });
       log("[ALERT] 🛑 EMERGENCY STOP — urgent STOP sent to Uno; timers cleared", "alert");
-    } else if (S.uno.firmware === "input") {
-      log("[ALERT] 🛑 EMERGENCY STOP — local timers & simulation cleared (input-only firmware has no outputs; STOP not sent)", "alert");
     } else {
       log("[ALERT] 🛑 EMERGENCY STOP — local timers & virtual outputs cleared", "alert");
     }
@@ -1207,8 +975,8 @@
     const now = Date.now();
     showBanner("Human detected in field — all deterrents paused automatically for safety.", "safety");
 
-    // Stop active host/IR hardware sequence on full firmware immediately
-    if (S.uno.firmware === "full" && (S.act.kind === "seq" || S.act.kind === "test")) {
+    if ((S.uno.connState === "connected" || S.uno.connState === "stale") &&
+        (S.act.kind === "seq" || S.act.kind === "test")) {
       clearActuatorState();
       unoLink.send("STOP", { urgent: true });
       log("[ALERT] 🧑‍🌾 Human safety shield triggered — sent urgent STOP to Uno", "alert");
@@ -1280,19 +1048,13 @@
       if (A.streak >= c.frames) {
         A.level = 1;
         A.streak = 0;
-        triggerAutoDeterrenceFromPipeline(S.top, Math.round(pestMax * 100));
-        // On input-only dry-run, advance to pause/check so UI shows clean cycle
-        if (S.uno.connState === "connected-input") {
-          A.phase = "pause";
-          A.phaseStart = now;
-          A.end = now + c.pause * 1000;
-        }
+        triggerAutoDeterrence(S.top, Math.round(pestMax * 100));
       }
     } else if (A.phase === "run") {
       if (now >= A.end && S.act.kind !== "seq") {
         A.phase = "pause";
         A.phaseStart = now;
-        A.end = now + Math.max(c.pause, S.uno.connState === "connected-full" ? 3 : c.pause) * 1000;
+        A.end = now + Math.max(c.pause, S.uno.connState === "connected" ? 3 : c.pause) * 1000;
         log("[AI] Auto Guard: pausing before re-checking field", "info");
       }
     } else if (A.phase === "pause") {
@@ -1313,12 +1075,7 @@
           const maxL = Math.min(c.maxDev, Math.max(1, enCount));
           if (A.level < maxL) A.level++;
           log(`[ALERT] Re-check: pest still present (${pct}% frames) -> escalating to Level ${A.level}`, "alert");
-          triggerAutoDeterrenceFromPipeline(S.top, Math.round(pestMax * 100));
-          if (S.uno.connState === "connected-input") {
-            A.phase = "pause";
-            A.phaseStart = now;
-            A.end = now + c.pause * 1000;
-          }
+          triggerAutoDeterrence(S.top, Math.round(pestMax * 100));
         } else {
           log(`[AI] Re-check: field looks clear (${pct}% frames) -> cooling down`, "info");
           A.phase = "clear";
@@ -1333,7 +1090,7 @@
         A.level = 1;
         A.streak = 0;
         log("[ALERT] Pest returned during cooldown — restarting Level 1", "alert");
-        triggerAutoDeterrenceFromPipeline(S.top, Math.round(pestMax * 100));
+        triggerAutoDeterrence(S.top, Math.round(pestMax * 100));
       } else if (now >= A.end) {
         A.phase = "watch";
         A.level = 0;
@@ -1353,6 +1110,45 @@
     return null;
   }
 
+  let visionCanvas = null;
+  let lastVisionErrAt = 0;
+
+  function captureVideoFrameCanvas(video, size) {
+    if (!visionCanvas) visionCanvas = document.createElement("canvas");
+    if (visionCanvas.width !== size || visionCanvas.height !== size) {
+      visionCanvas.width = size;
+      visionCanvas.height = size;
+    }
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    const side = Math.min(vw, vh);
+    const sx = Math.max(0, (vw - side) / 2);
+    const sy = Math.max(0, (vh - side) / 2);
+    const ctx = visionCanvas.getContext("2d");
+    ctx.save();
+    ctx.clearRect(0, 0, size, size);
+    if (S.mirrored) {
+      ctx.translate(size, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(video, sx, sy, side, side, 0, 0, size, size);
+    ctx.restore();
+    return visionCanvas;
+  }
+
+  async function ensureCpuFallback(reason) {
+    if (!window.tf || typeof window.tf.setBackend !== "function") return false;
+    if (typeof window.tf.getBackend === "function" && window.tf.getBackend() === "cpu") return false;
+    try {
+      await window.tf.setBackend("cpu");
+      await window.tf.ready();
+      log(`[AI] Switched TFJS backend to CPU (${reason})`, "info");
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   async function loadModel() {
     S.modelStatus = "loading";
     setPill("pillModel", "AI: Loading…", "wait");
@@ -1361,29 +1157,56 @@
       S.modelStatus = "missing";
       setPill("pillModel", "AI: Missing lib/", "wait");
       log("[AI] Local ./lib/teachablemachine-image.min.js not found — Simulator still works", "alert");
+      showBanner("Local AI library missing (./lib/teachablemachine-image.min.js). Simulator still works.", "error");
       paint();
       return;
     }
 
     try {
-      const model = await window.tmImage.load("./model/model.json", "./model/metadata.json");
+      if (window.tf && typeof window.tf.ready === "function") {
+        await window.tf.ready();
+      }
+      let model;
+      try {
+        model = await window.tmImage.load("./model/model.json", "./model/metadata.json");
+      } catch (firstErr) {
+        const switched = await ensureCpuFallback(firstErr.message);
+        if (!switched) throw firstErr;
+        model = await window.tmImage.load("./model/model.json", "./model/metadata.json");
+      }
       S.model = model;
       S.modelLabels = typeof model.getClassLabels === "function" ? model.getClassLabels() : [];
       S.modelStatus = "ready";
+      const backend = window.tf && typeof window.tf.getBackend === "function" ? window.tf.getBackend() : "unknown";
       setPill("pillModel", `AI: Ready (${S.modelLabels.length || 5}-class)`, "ok");
-      log("[AI] Loaded local Teachable Machine model: " + (S.modelLabels.join(", ") || "5 classes"), "info");
+      log(`[AI] Loaded local Teachable Machine model (${backend}): ` + (S.modelLabels.join(", ") || "5 classes"), "info");
     } catch (err) {
       S.model = null;
       S.modelStatus = "missing";
-      setPill("pillModel", "AI: Add model/", "wait");
-      log("[AI] Model not found in ./model/ (" + err.message + "). Simulator still works.", "info");
+      setPill("pillModel", "AI: Load Failed", "bad");
+      const hint = window.location.protocol === "file:"
+        ? " Open via http://localhost:8000 (not file://)."
+        : "";
+      log("[AI] Failed to load ./model/ (" + err.message + ")." + hint, "alert");
+      showBanner("Local AI failed to load: " + err.message + hint, "error");
     }
     paint();
   }
 
   async function detectFrame(video) {
-    if (!S.model || !video || video.readyState < 2 || S.simLock) return null;
-    const preds = await S.model.predict(video);
+    if (!S.model || !video || video.readyState < 2 || !video.videoWidth || !video.videoHeight || S.simLock) {
+      return null;
+    }
+    const inputSize = (S.model._metadata && S.model._metadata.imageSize) || 224;
+    const frameCanvas = captureVideoFrameCanvas(video, inputSize);
+    let preds;
+    try {
+      preds = await S.model.predict(frameCanvas);
+    } catch (err) {
+      const switched = await ensureCpuFallback(err.message);
+      if (!switched) throw err;
+      preds = await S.model.predict(frameCanvas);
+    }
     const out = { Monkey: 0, Birds: 0, Rodents: 0, Human: 0, Normal: 0 };
     let matched = false;
     for (const p of preds) {
@@ -1417,6 +1240,7 @@
       if (S.mirrored) v.classList.add("mirrored");
       $("camPlaceholder").style.display = "none";
       $("videoBox").appendChild(v);
+      v.play().catch(() => {});
       setPill("pillCam", "Camera: Live", "ok");
       log("[SYS] Camera started", "info");
       paint();
@@ -1484,14 +1308,14 @@
     const L = S.light;
     const conn = S.uno.connState;
     const anyActive = S.act.kind === "seq" || S.act.kind === "test";
+    const now = Date.now();
 
     // Top Uno Pill & Connect Button
     const unoPills = {
-      disconnected:      { text: "Uno: Virtual",        cls: "wait" },
-      connecting:        { text: "Uno: Connecting…",    cls: "wait" },
-      "connected-input": { text: "Uno: Input-Only",     cls: "ok"   },
-      "connected-full":  { text: "Uno: Full Ready",     cls: "ok"   },
-      stale:             { text: "Uno: Stale (No data)",cls: "bad"  }
+      disconnected: { text: "Uno: Virtual",                cls: "wait" },
+      connecting:   { text: "Uno: Connecting…",            cls: "wait" },
+      connected:    { text: "Uno: Connected",              cls: "ok"   },
+      stale:        { text: "Uno: Stale (No data)",        cls: "bad"  }
     };
     const up = unoPills[conn] || unoPills.disconnected;
     setPill("pillUno", up.text, up.cls);
@@ -1509,11 +1333,9 @@
       g: {
         orb: "🌿",
         title: S.mode === "auto" ? "Field is Clear · Auto Guard Watching" : "Field is Clear & Safe",
-        desc: conn === "connected-input"
-          ? "Uno live sensors connected (input-only firmware — AI dry-run & logging active)."
-          : S.mode === "auto"
-            ? "Auto Guard is watching live for monkeys, birds, and rodents."
-            : "Start the camera and turn on Auto Guard to protect crops automatically."
+        desc: S.mode === "auto"
+          ? "Auto Guard is watching live for monkeys, birds, and rodents."
+          : "Start the camera and turn on Auto Guard to protect crops automatically."
       },
       y: {
         orb: "👀",
@@ -1523,11 +1345,9 @@
       r: {
         orb: anyActive ? "🔊" : "🚨",
         title: anyActive ? `Scaring ${S.top} Away!` : `Close Threat: ${S.top} (${Math.round(S.topVal * 100)}%)`,
-        desc: conn === "connected-input"
-          ? "Input-only firmware connected — physical outputs offline (logging & dry-run only)."
-          : anyActive
-            ? "Deterrents are running with anti-habituation rotation."
-            : "High threat detected! Turn on Auto Guard or tap Quick Scare."
+        desc: anyActive
+          ? "Deterrents are running with anti-habituation rotation."
+          : "High threat detected! Turn on Auto Guard or tap Quick Scare."
       },
       h: {
         orb: "🧑‍🌾",
@@ -1549,7 +1369,7 @@
     // Quick steps
     $("stepCam").classList.toggle("done", Boolean(S.stream));
     $("stepModel").classList.toggle("done", S.modelStatus === "ready");
-    $("stepUno").classList.toggle("done", conn === "connected-input" || conn === "connected-full");
+    $("stepUno").classList.toggle("done", conn === "connected");
     $("stepAuto").classList.toggle("done", S.mode === "auto");
 
     // Camera Box & Traffic Light
@@ -1579,74 +1399,77 @@
         </div>`;
     }).join("");
 
-    // Live Field Sensor Tiles
-    const sn = S.sensors;
-    const now = Date.now();
-    $("tilePirL").className = "sensor-tile" + (sn.pirL ? " triggered" : "");
-    $("pirLState").textContent = sn.pirL ? "MOTION" : "CLEAR";
-    $("pirLVal").textContent = sn.pirL ? "Motion detected" : "No motion";
-
-    $("tilePirR").className = "sensor-tile" + (sn.pirR ? " triggered" : "");
-    $("pirRState").textContent = sn.pirR ? "MOTION" : "CLEAR";
-    $("pirRVal").textContent = sn.pirR ? "Motion detected" : "No motion";
-
-    function paintDist(cm, tileId, valId, barId) {
-      if (cm === null || cm === undefined || isNaN(cm) || cm < 0) {
-        $(tileId).className = "sensor-tile";
-        $(valId).textContent = "--";
-        $(barId).style.width = "0%";
-        $(barId).className = "dist-fill";
-        return;
-      }
-      // Exact scale per spec: clamp(cm / 200 * 100, 0, 100)%, highlight when 0 < cm < 200
-      const pct = Math.max(0, Math.min(100, Math.round((cm / DIST_TRIGGER_CM) * 100)));
-      const inRange = cm > 0 && cm < DIST_TRIGGER_CM;
-      const veryClose = cm > 0 && cm < 75;
-      $(tileId).className = "sensor-tile" + (veryClose ? " triggered-red" : inRange ? " triggered" : "");
-      $(valId).textContent = `${cm} cm` + (inRange ? " (Alert)" : "");
-      $(barId).style.width = `${pct}%`;
-      $(barId).className = "dist-fill" + (veryClose ? " very-near" : inRange ? " near" : "");
-    }
-    paintDist(sn.distL, "tileDistL", "distLVal", "distLBar");
-    paintDist(sn.distR, "tileDistR", "distRVal", "distRBar");
-
-    const irActive = Boolean(sn.ir) || now < sn.irFlashUntil;
-    const irEl = $("irVal");
-    irEl.textContent = irActive ? "Detected (1)" : "Ready (0)";
-    irEl.className = irActive ? "ir-hot" : "";
+    // Arduino Output Link Card
+    const connLabels = {
+      disconnected: "Virtual Mode",
+      connecting:   "Connecting…",
+      connected:    "Connected — Outputs Ready",
+      stale:        "Stale"
+    };
+    $("unoConnVal").textContent = connLabels[conn] || "Virtual Mode";
+    $("unoStateVal").textContent = S.uno.unoState || "IDLE";
 
     const hbEl = $("hbVal");
     if (conn === "disconnected") {
       hbEl.textContent = "Not connected";
-      hbEl.className = "";
+      hbEl.className = "uno-stat-val";
     } else if (conn === "connecting") {
       hbEl.textContent = "Waiting for READY…";
-      hbEl.className = "";
+      hbEl.className = "uno-stat-val";
     } else if (S.uno.lastLineAt === 0) {
       hbEl.textContent = "No data yet";
-      hbEl.className = "hb-stale";
+      hbEl.className = "uno-stat-val hb-stale";
     } else {
       const ageSec = Math.max(0, Math.round((now - S.uno.lastLineAt) / 1000));
       const tsStr = new Date(S.uno.lastLineAt).toLocaleTimeString([], { hour12: false });
-      if (conn === "stale" || ageSec > 5) {
+      if (conn === "stale" || ageSec > 6) {
         hbEl.textContent = `Stale (${ageSec}s ago)`;
-        hbEl.className = "hb-stale";
+        hbEl.className = "uno-stat-val hb-stale";
       } else {
-        hbEl.textContent = ageSec <= 1 ? `${tsStr} (just now)` : `${tsStr} (${ageSec}s ago)`;
-        hbEl.className = "hb-ok";
+        hbEl.textContent = ageSec <= 1 ? `${tsStr} (live)` : `${tsStr} (${ageSec}s ago)`;
+        hbEl.className = "uno-stat-val hb-ok";
       }
+    }
+
+    // Active relay/servo indicator bar
+    const unoRunText = $("unoRunText");
+    const unoRunTimer = $("unoRunTimer");
+    const unoRunBar = $("unoRunBar");
+    if (S.act.kind === "seq") {
+      const total = Math.max(1, S.act.endsAt - S.act.startedAt);
+      const pct = Math.min(100, Math.max(0, Math.round(((now - S.act.startedAt) / total) * 100)));
+      const left = Math.max(0, Math.ceil((S.act.endsAt - now) / 1000));
+      const modeTag = S.act.origin === "virtual" ? "[Virtual] " : "";
+      unoRunText.textContent = `${modeTag}Relays CH ${S.act.channels.join(",")} ON + Servo active`;
+      unoRunTimer.textContent = `${left}s`;
+      unoRunBar.style.width = `${pct}%`;
+    } else if (S.act.kind === "cooldown") {
+      const total = Math.max(1, S.act.endsAt - S.act.startedAt);
+      const pct = Math.min(100, Math.max(0, Math.round(((now - S.act.startedAt) / total) * 100)));
+      const left = Math.max(0, Math.ceil((S.act.endsAt - now) / 1000));
+      unoRunText.textContent = "Cooldown — relays OFF, servo home (90°)";
+      unoRunTimer.textContent = `${left}s`;
+      unoRunBar.style.width = `${pct}%`;
+    } else if (S.act.kind === "test") {
+      const total = Math.max(1, S.act.endsAt - S.act.startedAt);
+      const pct = Math.min(100, Math.max(0, Math.round(((now - S.act.startedAt) / total) * 100)));
+      const left = Math.max(0, Math.ceil((S.act.endsAt - now) / 1000));
+      unoRunText.textContent = "Health Test — cycling CH1→CH4 + Servo sweep";
+      unoRunTimer.textContent = `${left}s`;
+      unoRunBar.style.width = `${pct}%`;
+    } else {
+      unoRunText.textContent = conn === "connected"
+        ? "Outputs idle — ready for camera trigger or manual test"
+        : "Virtual mode — connect Arduino Uno for hardware outputs";
+      unoRunTimer.textContent = "--";
+      unoRunBar.style.width = "0%";
     }
 
     // Deterrent Output Notice & Duration Selector
     const notice = $("outputNotice");
     const durSel = $("selManualDur");
     const durNote = $("durNote");
-    if (conn === "connected-input") {
-      notice.className = "output-notice input-only";
-      notice.textContent = "⚠️ Outputs unavailable — input-only firmware (relays, servo, buzzer disconnected). Sensor logging & AI dry-run are active.";
-      durSel.disabled = true;
-      durNote.textContent = "(Outputs offline)";
-    } else if (conn === "connected-full") {
+    if (conn === "connected") {
       notice.className = "output-notice full-ready";
       const stTxt = S.act.kind === "seq"
         ? `Running CH ${S.act.channels.join(",")} (${Math.max(0, Math.ceil((S.act.endsAt - now) / 1000))}s left)`
@@ -1654,13 +1477,13 @@
           ? `Cooldown (${Math.max(0, Math.ceil((S.act.cooldownEndsAt - now) / 1000))}s left)`
           : S.act.kind === "test"
             ? "Health Test running (~5.2s)"
-            : "Full firmware ready — fixed 6 s SEQ + 3 s cooldown";
+            : "Arduino Uno connected — fixed 6 s SEQ + 3 s cooldown";
       notice.textContent = "✅ " + stTxt;
       durSel.disabled = true;
       durNote.textContent = "(Firmware fixed 6 s)";
     } else if (conn === "stale") {
       notice.className = "output-notice stale";
-      notice.textContent = "🔴 Uno link stale (> 5 s without data) — outputs locked for safety until telemetry resumes.";
+      notice.textContent = "🔴 Uno link stale (> 6 s without data) — outputs locked for safety until heartbeat resumes.";
       durSel.disabled = true;
       durNote.textContent = "(Link stale)";
     } else {
@@ -1671,18 +1494,21 @@
     }
 
     // Device List
-    const outputsDisabled = (conn === "connected-input" || conn === "stale");
+    const outputsDisabled = (conn === "stale");
     $("devList").innerHTML = DEVICES.map((d) => {
       const isActive = d.relay ? S.act.channels.includes(d.id) : S.act.servoActive;
       const checked = S.en[d.id] ? "checked" : "";
       const stateTxt = isActive
         ? (S.act.origin === "virtual" ? "SIM ACTIVE" : "ACTIVE")
-        : (outputsDisabled ? "Offline" : "Ready");
+        : (outputsDisabled ? "Stale" : (!d.relay ? "Auto" : (S.en[d.id] ? "Ready" : "Off")));
       const btnLabel = isActive ? "Stop" : (d.relay ? "Run" : "Test");
+      const checkHtml = d.relay
+        ? `<input class="dev-check" type="checkbox" ${checked} data-en-id="${d.id}" title="Include in Auto Guard">`
+        : `<span class="pill" style="font-size:0.70rem;padding:2px 6px;">Auto</span>`;
       return `
         <div class="dev-row ${isActive ? "active" : ""}">
           <div class="dev-left">
-            <input class="dev-check" type="checkbox" ${checked} data-en-id="${d.id}" title="Include in Auto Guard">
+            ${checkHtml}
             <span class="dev-icon" aria-hidden="true">${d.icon}</span>
             <div class="dev-info">
               <div class="dev-name">${d.name}</div>
@@ -1714,7 +1540,7 @@
       progPct = Math.min(100, Math.max(0, Math.round(((now - S.act.startedAt) / total) * 100)));
       const left = Math.max(0, Math.ceil((S.act.endsAt - now) / 1000));
       if (S.act.kind === "seq") {
-        const originLbl = S.act.origin === "uno-ir" ? "Local IR Scare" : S.act.origin === "virtual" ? "Virtual Sim" : "Hardware SEQ";
+        const originLbl = S.act.origin === "virtual" ? "Virtual Sim" : "Hardware SEQ";
         phaseTitle = `${originLbl} Active (CH ${S.act.channels.join(",")})`;
         detail = `Relays ON + Servo animating · ${left}s remaining`;
       } else if (S.act.kind === "test") {
@@ -1738,9 +1564,7 @@
       if (A.phase === "watch") {
         detail = A.streak > 0
           ? `Confirming pest (${A.streak}/${S.cfg.frames} frames)…`
-          : (conn === "connected-input"
-              ? "Standing guard (input-only dry-run mode — logging AI decisions)."
-              : "Standing guard. Will start Level 1 when a pest is confirmed.");
+          : "Standing guard. Will start Level 1 when a pest is confirmed.";
       } else if (A.phase === "hold") {
         detail = `Person detected — resuming guard in ${left}s once clear.`;
         progPct = Math.min(100, Math.max(0, Math.round(((now - A.phaseStart) / Math.max(1, A.end - A.phaseStart)) * 100)));
@@ -1754,9 +1578,8 @@
     $("escDetail").textContent = detail;
     $("escBar").style.width = progPct + "%";
 
-    // Update diagnostics inside settings if rendered
     const fwEl = $("diagFirmware");
-    if (fwEl) fwEl.value = `${conn} (${S.uno.firmware})`;
+    if (fwEl) fwEl.value = `${conn} (${S.uno.unoState})`;
   }
 
   // ---------------- Settings Grid ----------------
@@ -1774,8 +1597,8 @@
         <input id="diagBaud" type="text" value="115200 baud, 8N1 (ASCII \\n)" disabled>
       </div>
       <div class="field-group">
-        <label for="diagFirmware">Detected Uno Firmware</label>
-        <input id="diagFirmware" type="text" value="disconnected (none)" disabled>
+        <label for="diagFirmware">Uno Output Link</label>
+        <input id="diagFirmware" type="text" value="disconnected (IDLE)" disabled>
       </div>`;
 
     grid.innerHTML = fields + serialInfo;
@@ -1793,7 +1616,7 @@
   // ---------------- Event Wiring ----------------
   function setMode(newMode) {
     if (S.mode === "auto" && newMode === "manual") {
-      if (S.uno.firmware === "full" && S.act.kind === "seq" && S.act.origin === "host") {
+      if (unoLink.port && !unoLink.closing && S.act.kind === "seq" && S.act.origin === "host") {
         unoLink.send("STOP", { urgent: true });
       }
       if (S.act.origin === "virtual") clearActuatorState();
@@ -1833,29 +1656,13 @@
       unoLink.send("PING");
     });
 
-    $("btnSimMotion").addEventListener("click", () => {
-      const sample = "MOTION,PIR_L=1,PIR_R=0,DIST_L=115,DIST_R=290";
-      const parsed = parseUnoLine(sample);
-      applySensorFields(parsed.fields);
-      S.sensors.motionFlashUntil = Date.now() + 2500;
-      handleMotionEvent(parsed, true);
-      paint();
-      setTimeout(() => {
-        if (!unoLink.port) {
-          S.sensors.pirL = 0;
-          S.sensors.distL = -1;
-          S.sensors.distR = -1;
-          paint();
-        }
-      }, 2800);
-    });
-
     $("btnQuickScare").addEventListener("click", () => {
-      fireManualChannels([1, 2, 3, 4], "Quick Scare (ALL)");
+      const checked = getCheckedRelayChannels();
+      fireManualChannels(checked, "Quick Scare");
     });
 
     $("btnRand2").addEventListener("click", () => {
-      const en = DEVICES.filter((d) => d.relay && S.en[d.id]).map((d) => d.id);
+      const en = getCheckedRelayChannels();
       const chosen = en.slice().sort(() => Math.random() - 0.5).slice(0, Math.min(2, en.length));
       fireManualChannels(chosen, "2 Random");
     });
@@ -1868,7 +1675,10 @@
 
     $("devList").addEventListener("change", (e) => {
       const id = Number(e.target.dataset.enId);
-      if (id) S.en[id] = e.target.checked;
+      if (id) {
+        S.en[id] = e.target.checked;
+        paint();
+      }
     });
 
     $("devList").addEventListener("click", (e) => {
@@ -1884,7 +1694,6 @@
         return;
       }
       if (!dev.relay) {
-        // Servo (A3) has no standalone serial command in Sentinels.ino; runs via SEQ or TEST
         runHealthTest();
         return;
       }
@@ -1932,6 +1741,11 @@
       }
     } catch (e) {
       console.error("Vision loop error:", e);
+      const now = Date.now();
+      if (now - lastVisionErrAt > 5000) {
+        lastVisionErrAt = now;
+        log("[AI] Vision loop error: " + (e && e.message ? e.message : String(e)), "alert");
+      }
     }
     updateLight();
     stepAutoGuard();
@@ -1947,7 +1761,6 @@
     }
   }
 
-  // Expose internal API for deterministic testing & debugging (no external side effects)
   window.__SENTINELS__ = {
     S,
     unoLink,
@@ -1969,7 +1782,7 @@
   bindEvents();
   renderLog();
   paint();
-  log("[SYS] Sentinels of the Field ready (Offline PWA · Protocol v2)", "info");
+  log("[SYS] Sentinels of the Field ready (Camera-Only AI · Output Controller)", "info");
   loadModel();
   registerSW();
   mainLoop();

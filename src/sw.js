@@ -1,5 +1,5 @@
 /* Sentinels of the Field — Offline-First Service Worker */
-const CACHE_NAME = "sentinels-v3";
+const CACHE_NAME = "sentinels-v5";
 
 const CORE_ASSETS = [
   "./",
@@ -51,7 +51,28 @@ self.addEventListener("fetch", (event) => {
   const reqUrl = new URL(event.request.url);
   if (reqUrl.origin !== self.location.origin) return;
 
+  const isCoreApp =
+    reqUrl.pathname.endsWith("/") ||
+    reqUrl.pathname.endsWith("/index.html") ||
+    reqUrl.pathname.endsWith("/app.js") ||
+    reqUrl.pathname.endsWith("/styles.css") ||
+    reqUrl.pathname.includes("/model/");
+
   event.respondWith((async () => {
+    if (isCoreApp) {
+      try {
+        const fresh = await fetch(event.request);
+        if (fresh && fresh.ok) {
+          const cache = await caches.open(CACHE_NAME);
+          cache.put(event.request, fresh.clone());
+        }
+        return fresh;
+      } catch (_) {
+        const cached = await caches.match(event.request);
+        return cached || caches.match("./index.html");
+      }
+    }
+
     const cached = await caches.match(event.request);
     if (cached) return cached;
     try {

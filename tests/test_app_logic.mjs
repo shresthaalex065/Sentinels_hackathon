@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Automated Node.js unit tests for src/app.js:
- *  1. PROTOCOL.md serial line parsing (READY, SENSORS, MOTION, STATUS w/ SEQ=1,3,4, ACK,SEQ, DONE,SEQ, IR,DETECTED, SCARE,FIRED, ERR,BUSY)
- *  2. Strict safety gating (never sending SEQ/STOP/TEST to input-only firmware; selManualDur never injected into SEQ)
- *  3. 5-class label mapping (Monkey, Human, Rodents, Birds, Normal) & Human Safety Shield suppression
+ * Automated Node.js unit tests for src/app.js (Camera-Only AI + Output-Only Uno):
+ *  1. parseUnoLine() for READY,SENTINELS,UNO, HB,<ms>, PONG, STATUS, ACK_SEQ, DONE_SEQ, ACK_STOP, ACK_TEST, TEST_DONE, ERR
+ *  2. formatSeqCommand() never appends durations & outputs SEQ:1,2,3 / SEQ:ALL
+ *  3. CH4 unchecked by default, Detect -> Confirm -> Repel Auto Guard transitions, anti-habituation rotation, Human Safety Shield urgent STOP
  */
 
 import assert from "node:assert/strict";
@@ -16,7 +16,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP_JS_PATH = path.resolve(__dirname, "..", "src", "app.js");
 const src = fs.readFileSync(APP_JS_PATH, "utf8");
 
-// Load src/app.js inside a minimal browser-like VM sandbox and expose internal helpers for testing
 const sentCommands = [];
 const stubElement = () => ({
   textContent: "",
@@ -47,7 +46,6 @@ const getEl = (id) => {
   return elements.get(id);
 };
 
-// Inject a tiny test hook right before the closing `})();` of app.js
 const hook = `
   globalThis.__SENTINELS_TEST__ = {
     S,
@@ -58,6 +56,8 @@ const hook = `
     mapLabel,
     isHumanBlocking,
     enforceHumanSafety,
+    stepAutoGuard,
+    pickRotatedChannels,
     fireManualChannels,
     runHealthTest,
     emergencyStop,
@@ -108,7 +108,6 @@ sandbox.window.tmImage = undefined;
 vm.runInNewContext(instrumented, sandbox, { filename: "src/app.js" });
 const T = sandbox.__SENTINELS_TEST__;
 
-// Spy on unoLink.send so we can verify every command sent (or blocked)
 T.unoLink.port = { fake: true };
 T.unoLink.closing = false;
 T.unoLink.send = (cmd) => {
@@ -126,129 +125,115 @@ function test(name, fn) {
   console.log(`PASS: ${name}`);
 }
 
-// ---------------------------------------------------------------------------
-// 1. PROTOCOL.md Serial Line Parsing
-// ---------------------------------------------------------------------------
-test("parse READY,SENSORS,UNO and READY,SENTINELS,UNO", () => {
-  assert.deepEqual(plain(T.parseUnoLine("READY,SENSORS,UNO")), {
-    type: "READY",
-    firmware: "input",
-    raw: "READY,SENSORS,UNO"
-  });
+// 1. Protocol Line Parsing
+test("parse READY,SENTINELS,UNO, HB,<ms>, and PONG", () => {
   assert.deepEqual(plain(T.parseUnoLine("READY,SENTINELS,UNO")), {
     type: "READY",
-    firmware: "full",
+    firmware: "output",
     raw: "READY,SENTINELS,UNO"
+  });
+  assert.deepEqual(plain(T.parseUnoLine("HB,12345")), {
+    type: "HB",
+    unoMillis: 12345,
+    raw: "HB,12345"
+  });
+  assert.deepEqual(plain(T.parseUnoLine("PONG")), {
+    type: "PONG",
+    raw: "PONG"
   });
 });
 
-test("parse SENSORS and MOTION lines", () => {
-  const s = plain(T.parseUnoLine("SENSORS,PIR_L=0,PIR_R=1,DIST_L=123,DIST_R=-1,IR=1"));
-  assert.equal(s.type, "SENSORS");
-  assert.deepEqual(s.fields, { PIR_L: "0", PIR_R: "1", DIST_L: "123", DIST_R: "-1", IR: "1" });
+test("parse STATUS,IDLE,SEQ=1,2,3 and ACK/DONE/TEST/ERR lines", () => {
+  const st = plain(T.parseUnoLine("STATUS,IDLE,SEQ=1,2,3"));
+  assert.equal(st.type, "STATUS");
+  assert.equal(st.unoState, "IDLE");
+  assert.deepEqual(st.lastSeq, [1, 2, 3]);
 
-  const m = plain(T.parseUnoLine("MOTION,PIR_L=1,PIR_R=0,DIST_L=45,DIST_R=-1"));
-  assert.equal(m.type, "MOTION");
-  assert.deepEqual(m.fields, { PIR_L: "1", PIR_R: "0", DIST_L: "45", DIST_R: "-1" });
-});
-
-test("parse STATUS with comma-containing SEQ=1,3,4 and input STATUS", () => {
-  const full = plain(T.parseUnoLine("STATUS,IDLE,PIR_L=0,PIR_R=1,DIST_L=45,DIST_R=-1,SEQ=1,3,4"));
-  assert.equal(full.type, "STATUS");
-  assert.equal(full.unoState, "IDLE");
-  assert.equal(full.inferredFirmware, "full");
-  assert.deepEqual(full.fields, { PIR_L: "0", PIR_R: "1", DIST_L: "45", DIST_R: "-1" });
-  assert.deepEqual(full.lastSeq, [1, 3, 4]);
-
-  const inp = plain(T.parseUnoLine("STATUS,PIR_L=0,PIR_R=0,DIST_L=123,DIST_R=98,IR=0"));
-  assert.equal(inp.type, "STATUS");
-  assert.equal(inp.unoState, null);
-  assert.equal(inp.inferredFirmware, "input");
-  assert.equal(inp.fields.IR, "0");
-});
-
-test("parse ACK,SEQ, DONE,SEQ, IR,DETECTED, SCARE,FIRED, ERR,BUSY", () => {
-  const ack = plain(T.parseUnoLine("ACK,SEQ,1,3,4"));
+  const ack = plain(T.parseUnoLine("ACK,SEQ,1,2,3"));
   assert.equal(ack.type, "ACK_SEQ");
-  assert.deepEqual(ack.channels, [1, 3, 4]);
+  assert.deepEqual(ack.channels, [1, 2, 3]);
 
   assert.equal(T.parseUnoLine("DONE,SEQ").type, "DONE_SEQ");
-  assert.equal(T.parseUnoLine("IR,DETECTED").type, "IR_DETECTED");
+  assert.equal(T.parseUnoLine("ACK,STOP").type, "ACK_STOP");
+  assert.equal(T.parseUnoLine("ACK,TEST").type, "ACK_TEST");
+  assert.equal(T.parseUnoLine("TEST,DONE").type, "TEST_DONE");
 
-  const scare = plain(T.parseUnoLine("SCARE,FIRED,1,2,3,4"));
-  assert.equal(scare.type, "SCARE_FIRED");
-  assert.deepEqual(scare.channels, [1, 2, 3, 4]);
-
-  const err = T.parseUnoLine("ERR,BUSY");
-  assert.equal(err.type, "ERR");
-  assert.equal(err.code, "BUSY");
+  assert.deepEqual(plain(T.parseUnoLine("ERR,BUSY")), { type: "ERR", code: "BUSY", detail: "", raw: "ERR,BUSY" });
+  assert.deepEqual(plain(T.parseUnoLine("ERR,EMPTY_SEQ")), { type: "ERR", code: "EMPTY_SEQ", detail: "", raw: "ERR,EMPTY_SEQ" });
+  assert.deepEqual(plain(T.parseUnoLine("ERR,UNKNOWN,FOO")), { type: "ERR", code: "UNKNOWN", detail: "FOO", raw: "ERR,UNKNOWN,FOO" });
 });
 
-// ---------------------------------------------------------------------------
-// 2. Strict Safety Gating (Input-Only vs Full + selManualDur isolation)
-// ---------------------------------------------------------------------------
-test("never send SEQ, STOP, or TEST to input-only firmware", () => {
-  T.S.uno.connState = "connected-input";
-  T.S.uno.firmware = "input";
-  T.S.probs = { Monkey: 0, Birds: 0, Rodents: 0, Human: 0, Normal: 1 };
-  T.S.top = "Normal";
-  T.S.topVal = 1;
+// 2. formatSeqCommand & selManualDur isolation
+test("formatSeqCommand outputs SEQ:1,2,3 / SEQ:ALL and never appends durations", () => {
+  assert.equal(T.formatSeqCommand([1, 2, 3]), "SEQ:1,2,3");
+  assert.equal(T.formatSeqCommand([1, 2, 3, 4]), "SEQ:ALL");
 
-  T.fireManualChannels([1, 3, 4], "Manual Test");
-  T.runHealthTest();
-  T.emergencyStop();
-
-  assert.deepEqual(sentCommands, [], "No SEQ/TEST/STOP should be sent to input-only firmware");
-});
-
-test("selManualDur is never injected into SEQ command on full firmware", () => {
-  T.S.uno.connState = "connected-full";
-  T.S.uno.firmware = "full";
+  T.S.uno.connState = "connected";
   T.S.act.kind = "idle";
   T.S.probs = { Monkey: 0, Birds: 0, Rodents: 0, Human: 0, Normal: 1 };
   T.S.top = "Normal";
   T.S.topVal = 1;
-  getEl("selManualDur").value = "12";
+  getEl("selManualDur").value = "10";
 
-  T.fireManualChannels([1, 3, 4], "Manual Fire");
-  assert.deepEqual(sentCommands, ["SEQ:1,3,4"]);
-  assert.equal(T.formatSeqCommand([1, 2, 3, 4]), "SEQ:ALL");
+  T.fireManualChannels([1, 2, 3], "Quick Scare");
+  assert.deepEqual(sentCommands, ["SEQ:1,2,3"]);
 });
 
-// ---------------------------------------------------------------------------
-// 3. 5-Class Label Mapping & Human Safety Shield Suppression
-// ---------------------------------------------------------------------------
-test("5-class label mapping covers Monkey, Human, Rodents, Birds, Normal", () => {
-  assert.equal(T.mapLabel("Monkey"), "Monkey");
-  assert.equal(T.mapLabel("Macaque"), "Monkey");
-  assert.equal(T.mapLabel("Human"), "Human");
-  assert.equal(T.mapLabel("Farm Worker"), "Human");
-  assert.equal(T.mapLabel("Rodents"), "Rodents");
-  assert.equal(T.mapLabel("Rat"), "Rodents");
-  assert.equal(T.mapLabel("Birds"), "Birds");
-  assert.equal(T.mapLabel("Crow"), "Birds");
-  assert.equal(T.mapLabel("Normal"), "Normal");
-  assert.equal(T.mapLabel("Empty Field"), "Normal");
-  assert.equal(T.mapLabel("UnknownThing"), null);
+// 3. CH4 unchecked default, Auto Guard Detect -> Confirm -> Repel, anti-habituation, Human Shield
+test("CH4 is unchecked by default and CH1-CH3 are checked", () => {
+  assert.equal(T.S.en[1], true);
+  assert.equal(T.S.en[2], true);
+  assert.equal(T.S.en[3], true);
+  assert.equal(T.S.en[4], false);
 });
 
-test("Human Safety Shield suppresses deterrents and sends urgent STOP on full firmware", () => {
-  T.S.uno.connState = "connected-full";
-  T.S.uno.firmware = "full";
+test("anti-habituation rotation does not repeat exact previous combo", () => {
+  T.S.en = { 1: true, 2: true, 3: true, 4: false };
+  T.S.A.last = [];
+  const first = T.pickRotatedChannels(1);
+  const second = T.pickRotatedChannels(1);
+  assert.equal(first.length, 1);
+  assert.equal(second.length, 1);
+  assert.notEqual(second[0], first[0]);
+});
+
+test("Auto Guard Detect -> Confirm -> Repel triggers SEQ after 3 pest frames", () => {
+  T.S.uno.connState = "connected";
+  T.S.act.kind = "idle";
+  T.S.act.lastHostSeqAt = 0;
+  T.S.mode = "auto";
+  T.S.A.phase = "watch";
+  T.S.A.streak = 0;
+  T.S.A.level = 0;
+  T.S.cfg.thr = 0.80;
+  T.S.cfg.frames = 3;
+  T.S.probs = { Monkey: 0.90, Birds: 0.02, Rodents: 0.02, Human: 0.01, Normal: 0.05 };
+  T.S.top = "Monkey";
+  T.S.topVal = 0.90;
+
+  T.stepAutoGuard(); // frame 1
+  T.stepAutoGuard(); // frame 2
+  assert.equal(sentCommands.length, 0);
+  T.stepAutoGuard(); // frame 3 -> triggers Level 1 SEQ
+  assert.equal(sentCommands.length, 1);
+  assert.ok(sentCommands[0].startsWith("SEQ:"));
+  assert.equal(T.S.A.phase, "run");
+});
+
+test("Human Safety Shield suppresses deterrents and sends urgent STOP", () => {
+  T.S.uno.connState = "connected";
   T.S.act.kind = "seq";
   T.S.probs = { Monkey: 0.2, Birds: 0, Rodents: 0, Human: 0.65, Normal: 0.15 };
   T.S.top = "Human";
   T.S.topVal = 0.65;
 
   assert.equal(T.isHumanBlocking(), true);
-
-  // Manual fire must be blocked
   T.fireManualChannels([1, 2], "Manual Fire");
   assert.deepEqual(sentCommands, []);
 
-  // Enforce human safety must send urgent STOP on full firmware
   T.enforceHumanSafety();
   assert.deepEqual(sentCommands, ["STOP"]);
+  assert.equal(T.S.A.phase, "hold");
 });
 
 console.log(`\nAll ${passed} Node.js tests passed.`);

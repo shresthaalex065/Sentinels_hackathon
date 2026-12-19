@@ -2,7 +2,6 @@
 """Automated Python test suite for Sentinels of the Field."""
 
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -19,30 +18,18 @@ import verify_model
 
 
 class TestProtocolSimulator(unittest.TestCase):
-    def test_input_only_boot_and_commands(self):
-        sim = UnoSimulator(mode="input")
-        self.assertEqual(sim.boot_line(), "READY,SENSORS,UNO")
-        self.assertEqual(sim.handle_command("PING"), "PONG")
-        self.assertEqual(sim.handle_command("STREAM:OFF"), "ACK,STREAM,OFF")
-        self.assertEqual(sim.handle_command("STREAM:ON"), "ACK,STREAM,ON")
-        self.assertTrue(sim.sensors_line().startswith("SENSORS,PIR_L="))
-        self.assertTrue(sim.motion_line().startswith("MOTION,PIR_L="))
-        self.assertTrue(sim.status_line().startswith("STATUS,PIR_L="))
-        # Input-only rejects output commands
-        self.assertEqual(sim.handle_command("SEQ:1,3,4"), "ERR,UNKNOWN,SEQ:1,3,4")
-        self.assertEqual(sim.handle_command("STOP"), "ERR,UNKNOWN,STOP")
-
-    def test_full_firmware_seq_busy_and_stop(self):
-        sim = UnoSimulator(mode="full")
+    def test_output_firmware_boot_hb_seq_busy_and_stop(self):
+        sim = UnoSimulator()
         self.assertEqual(sim.boot_line(), "READY,SENTINELS,UNO")
-        self.assertEqual(sim.handle_command("SEQ:1,3,4"), "ACK,SEQ,1,3,4")
+        self.assertTrue(sim.hb_line().startswith("HB,"))
+        self.assertEqual(sim.handle_command("PING"), "PONG")
+        self.assertEqual(sim.handle_command("SEQ:1,2,3"), "ACK,SEQ,1,2,3")
         self.assertEqual(sim.handle_command("SEQ:2"), "ERR,BUSY")
-        status = sim.status_line()
-        self.assertIn("STATUS,RUNNING,", status)
-        self.assertTrue(status.endswith("SEQ=1,3,4"))
+        self.assertEqual(sim.status_line(), "STATUS,RUNNING,SEQ=1,2,3")
         self.assertEqual(sim.handle_command("STOP"), "ACK,STOP")
-        self.assertIn("STATUS,IDLE,", sim.status_line())
+        self.assertEqual(sim.status_line(), "STATUS,IDLE,SEQ=1,2,3")
         self.assertEqual(sim.handle_command("SEQ:9"), "ERR,EMPTY_SEQ")
+        self.assertEqual(sim.handle_command("FOO"), "ERR,UNKNOWN,FOO")
 
 
 class TestVerifyModel(unittest.TestCase):
@@ -68,7 +55,6 @@ class TestVerifyModel(unittest.TestCase):
             (tmp / "weights.bin").write_bytes(b"\x00" * 2048)
             self.assertEqual(verify_model.verify_dir(tmp), 0)
 
-            # Missing class should fail
             (tmp / "metadata.json").write_text(
                 json.dumps({"labels": ["Monkey", "Human", "Rodents", "Birds"]}),
                 encoding="utf-8",

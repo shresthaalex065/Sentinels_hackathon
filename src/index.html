@@ -134,43 +134,37 @@
           </div>
         </section>
 
-        <!-- Live Uno Field Sensors -->
+        <!-- Arduino Output Link Card -->
         <section class="card">
           <div class="card-head">
             <div>
-              <h3 class="card-title">📡 Live Field Sensors (Arduino Uno)</h3>
-              <div class="card-sub">Dual PIR (D6/D7) + Dual Ultrasonic (D2–D5, &lt; 200 cm) + IR (A0)</div>
+              <h3 class="card-title">🔌 Arduino Output Link</h3>
+              <div class="card-sub">Web Serial (`115200` baud, 8N1) · Output-Only Relay &amp; Servo Controller</div>
             </div>
-            <div style="display:flex; gap:6px; flex-wrap:wrap;">
-              <button class="btn btn-sm" id="btnPingUno" type="button">📶 Ping</button>
-              <button class="btn btn-sm" id="btnSimMotion" type="button">⚡ Test Motion</button>
+            <button class="btn btn-sm" id="btnPingUno" type="button">📶 Ping Uno</button>
+          </div>
+
+          <div class="uno-link-grid">
+            <div class="uno-stat">
+              <span class="uno-stat-label">Connection</span>
+              <strong class="uno-stat-val" id="unoConnVal">Virtual Mode</strong>
+            </div>
+            <div class="uno-stat">
+              <span class="uno-stat-label">Uno State</span>
+              <strong class="uno-stat-val" id="unoStateVal">IDLE</strong>
+            </div>
+            <div class="uno-stat">
+              <span class="uno-stat-label">Last Heartbeat</span>
+              <strong class="uno-stat-val" id="hbVal">Not connected</strong>
             </div>
           </div>
 
-          <div class="sensor-grid">
-            <div class="sensor-tile" id="tilePirL">
-              <div class="sensor-top"><span>Left Motion (PIR A · D6)</span><span id="pirLState">CLEAR</span></div>
-              <div class="sensor-val" id="pirLVal">No motion</div>
+          <div class="uno-run-box">
+            <div class="uno-run-head">
+              <span id="unoRunText">Outputs idle — ready for camera trigger or manual test</span>
+              <span id="unoRunTimer">--</span>
             </div>
-            <div class="sensor-tile" id="tilePirR">
-              <div class="sensor-top"><span>Right Motion (PIR B · D7)</span><span id="pirRState">CLEAR</span></div>
-              <div class="sensor-val" id="pirRVal">No motion</div>
-            </div>
-            <div class="sensor-tile" id="tileDistL">
-              <div class="sensor-top"><span>Left Ultrasonic (D2/D3)</span><span>25° L</span></div>
-              <div class="sensor-val" id="distLVal">--</div>
-              <div class="dist-bar"><div class="dist-fill" id="distLBar" style="width:0%"></div></div>
-            </div>
-            <div class="sensor-tile" id="tileDistR">
-              <div class="sensor-top"><span>Right Ultrasonic (D4/D5)</span><span>25° R</span></div>
-              <div class="sensor-val" id="distRVal">--</div>
-              <div class="dist-bar"><div class="dist-fill" id="distRBar" style="width:0%"></div></div>
-            </div>
-          </div>
-
-          <div class="sensor-footer">
-            <span>IR Module (A0): <strong id="irVal">Ready (0)</strong></span>
-            <span>Last Uno Heartbeat: <strong id="hbVal">Not connected</strong></span>
+            <div class="esc-progress"><div class="esc-progress-fill" id="unoRunBar"></div></div>
           </div>
         </section>
       </div>

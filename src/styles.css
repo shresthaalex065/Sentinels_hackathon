@@ -660,70 +660,52 @@ select, input[type="number"] {
   gap: 6px;
 }
 
-/* Live Field Sensors Grid (Friend's Uno Input Firmware) */
-.sensor-grid {
+/* Arduino Output Link Card */
+.uno-link-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 10px;
+  margin-bottom: 10px;
 }
-@media (max-width: 520px) {
-  .sensor-grid { grid-template-columns: 1fr; }
+@media (max-width: 640px) {
+  .uno-link-grid { grid-template-columns: 1fr; }
 }
-.sensor-tile {
-  padding: 11px 12px;
+.uno-stat {
+  padding: 10px 12px;
   border-radius: 12px;
   background: var(--surface-subtle);
   border: 1px solid var(--border);
-  transition: border-color 0.25s ease, background 0.25s ease;
-}
-.sensor-tile.triggered {
-  border-color: var(--warn);
-  background: var(--warn-soft);
-}
-.sensor-tile.triggered-red {
-  border-color: var(--danger);
-  background: var(--danger-soft);
-}
-.sensor-top {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 0.80rem;
+  flex-direction: column;
+  gap: 3px;
+}
+.uno-stat-label {
+  font-size: 0.76rem;
   color: var(--text-muted);
   font-weight: 700;
-  margin-bottom: 4px;
 }
-.sensor-val {
-  font-size: 1.15rem;
+.uno-stat-val {
+  font-size: 0.94rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
-.dist-bar {
-  height: 7px;
-  border-radius: var(--radius-pill);
-  background: var(--border);
-  margin-top: 6px;
-  overflow: hidden;
+.uno-stat-val.hb-stale { color: var(--danger); }
+.uno-stat-val.hb-ok { color: var(--safe); }
+.uno-run-box {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
 }
-.dist-fill {
-  height: 100%;
-  background: var(--sky);
-  transition: width 0.3s ease, background 0.3s ease;
-}
-.dist-fill.near { background: var(--warn); }
-.dist-fill.very-near { background: var(--danger); }
-
-.sensor-footer {
+.uno-run-head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
   justify-content: space-between;
+  align-items: center;
   gap: 8px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
   font-size: 0.82rem;
+  font-weight: 650;
   color: var(--text-muted);
+  margin-bottom: 6px;
 }
 
 /* Deterrent Controls */

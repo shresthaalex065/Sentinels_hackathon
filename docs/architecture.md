@@ -2,9 +2,9 @@
 
 ![System Architecture](../assets/architecture.svg)
 
-## 1. Offline-First 5-Class AI Pipeline (`src/`)
+## 1. Camera-Only Offline-First 5-Class AI Pipeline (`src/`)
 
-1. **Zero-CDN Runtime:** `src/lib/tf.min.js` and `src/lib/teachablemachine-image.min.js` are vendored locally and precached by `src/sw.js` (`sentinels-v3`). No external network requests are made.
+1. **Zero-CDN Runtime:** `src/lib/tf.min.js` and `src/lib/teachablemachine-image.min.js` are vendored locally and precached by `src/sw.js` (`sentinels-v5`). No external network requests are made.
 2. **Camera Capture:** `getUserMedia()` feeds frames every `350 ms` into the local `224×224` Teachable Machine image model in `src/model/`.
 3. **Canonical 5-Class Mapping:** Model labels are normalized into five canonical classes:
    - **Pests:** `Monkey`, `Birds`, `Rodents`
@@ -16,19 +16,13 @@
 Human safety overrides every other rule in `src/app.js`:
 
 - If `Human` probability reaches `humanThr` (default `0.50`) or `Human` is the top class at `>= humanThr`:
-  - The dashboard enters `HUMAN SAFE HOLD` (`light = "h"`).
-  - Auto Guard and manual deterrents are immediately suppressed.
-  - On **full** firmware (`READY,SENTINELS,UNO`), an urgent `STOP` command is sent immediately.
-  - On **input-only** firmware (`READY,SENSORS,UNO`), no `STOP` command is sent (per protocol safety gating) and local UI/virtual simulation is halted.
+  - The dashboard enters `HUMAN SAFE HOLD` (`light = "h"`), displays the blue safety banner, and blocks all deterrent buttons.
+  - Auto Guard pauses in the `hold` phase.
+  - If the Uno is running (`RUNNING`/`TESTING`), an urgent `STOP\n` is sent immediately bypassing the write queue.
 
-## 3. Uno R3 Handshake: Input-Only vs. Full Firmware
+## 3. Uno R3 Output Controller (`hardware/firmware/Sentinels.ino`)
 
-Per [docs/PROTOCOL.md](PROTOCOL.md), opening the `115200` baud Web Serial port resets the Uno (`1–3 s` boot). `UnoLink` in `src/app.js` detects the firmware from the `READY` line (or `STATUS?` fallback):
+Per [docs/PROTOCOL.md](PROTOCOL.md), opening the `115200` baud Web Serial port resets the Uno (`1–3 s` boot) and emits `READY,SENTINELS,UNO`, followed by `HB,<millis>` every `2000 ms`:
 
-| Firmware | Boot Line | Allowed Host Commands | Safety Rule |
-|---|---|---|---|
-| **Input-Only** (`03_sensors_only.ino`) | `READY,SENSORS,UNO` | `PING`, `STATUS?`, `STREAM:ON`, `STREAM:OFF` | **Never** send `SEQ:...`, `STOP`, or `TEST` |
-| **Full** (`Sentinels.ino`) | `READY,SENTINELS,UNO` | `PING`, `STATUS?`, `SEQ:<mask>`, `SEQ:ALL`, `STOP`, `TEST` | Fixed `6 s` `SEQ` (`SEQ_MS = 6000`); never append duration (`selManualDur` is only for local virtual simulation) |
-
-### Anti-Habituation Escalation
-When Auto Guard is active on full firmware and a pest persists across consecutive frames (`frames = 3`, `thr = 0.85`), the host escalates deterrent channels across `CH1`–`CH4` while respecting the `6 s` run + `3 s` cooldown (`9 s` minimum cycle) and blocking `SEQ` if the serial link is stale (`> 5 s` without telemetry).
+- **Output-Only Hardware:** Only `D8–D11` (CH1–CH4 active-LOW relays), `A3` (flag/nozzle servo), and `D13` (heartbeat LED) are configured. No physical input sensors are wired or polled.
+- **Anti-Habituation Escalation:** When Auto Guard is ON and a pest (`Monkey`, `Birds`, `Rodents`) scores `>= 0.80` for `3` consecutive frames (`~1 s`), `src/app.js` rotates enabled channels (`CH1–CH3` checked by default; `CH4` unchecked by default), sends `SEQ:<channels>\n` (or `SEQ:ALL\n`), waits `6 s` (`DONE,SEQ`) + `3 s` cooldown, and re-checks for `5 s` to escalate (`Level 1` → `Level 2` → `Level 3`) only if the pest remains.
