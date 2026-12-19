@@ -1,78 +1,97 @@
-# ISTS CATALYST Submission Form - Questions and Answers
+<p align="center">
+  <img src="assets/logo.svg" alt="Sentinels of the Field Logo" width="84" height="84">
+</p>
 
-**1. CATALYST TEAM CODE**
+<h1 align="center">Sentinels of the Field</h1>
 
+<p align="center">
+  <strong>Offline-First AI Crop Guardian &amp; Arduino Uno R3 Wildlife Deterrent</strong><br>
+  <em>ISTS CATALYST 12-Hour Hackathon · SOS Hermann Gmeiner School Gandaki</em>
+</p>
 
-**2. CATALYST TEAMS REG NUMBERS**
+---
 
-**3. Team name**
-[REPLACE: your team name]
+## Overview for Judges
 
-**4. Team size (1 to 4) and full names of all team members**
- 1.Alex Shrestha 
- 2.Samrat Paudel
- 3.Labin Poudel Chhetri
- 4.Kanchan Sorali Magar
+Farmers face recurring crop losses from monkeys, birds, and rodents—often at night and in fields with no reliable internet. Cloud-dependent AI cameras fail offline, add latency, and raise privacy concerns.
 
-**5. School name(s)**
-SOS HGS Gandaki
+**Sentinels of the Field** solves this with a **100% offline-first Progressive Web App (`src/`)** paired with an **Arduino Uno R3 (`hardware/`)** over USB Web Serial (`115200` baud, 8N1). All AI inference runs locally in the browser using vendored TensorFlow.js and a 5-class Teachable Machine model—with **zero external URLs, zero CDNs, and zero cloud dependencies**.
 
-**6. Grade(s) of team members**
-All 12
+## Key Features
 
-**7. Team lead email address**
-samratpaudel2000@gmail.com
+- **100% Offline-First PWA:** Pre-cached via `src/sw.js` (`sentinels-v3`) and `src/manifest.json` with locally vendored `src/lib/tf.min.js` and `src/lib/teachablemachine-image.min.js`.
+- **5-Class On-Device AI:** Classifies live webcam frames (`224×224`) into `Monkey`, `Birds`, `Rodents`, `Human`, and `Normal`.
+- **Human Safety Shield:** If `Human` confidence reaches `0.50` (`humanThr`), all deterrents are immediately suppressed, Auto Guard enters `HUMAN SAFE HOLD`, and an urgent `STOP` is sent on full firmware.
+- **Strict Protocol & Safety Gating (`UnoLink`):** Auto-detects `READY,SENSORS,UNO` (input-only) vs. `READY,SENTINELS,UNO` (full relays + servo). Never sends `SEQ`, `STOP`, or `TEST` to input-only firmware, and never injects duration arguments into `SEQ`.
+- **Anti-Habituation Escalation:** Cycles deterrent channels (`CH1`–`CH4`) across repeated detections while respecting the firmware's fixed `6 s` run + `3 s` cooldown (`9 s` minimum cycle).
+- **Day & Night Farm UX:** High-contrast Day/Night SVG themes (`bg-day.svg` / `bg-night.svg`), traffic-light status, `Escape` emergency stop, and **Simulation Lock** for safe dry-runs.
 
-**8. Team lead phone number**
-9700988105
+## Quick Start (Offline Dashboard)
 
-**9. Project title**
-Sentinels of the Field
+1. *(Optional)* Validate a 5-class Teachable Machine export placed in `src/model/`:
+   ```bash
+   python3 tests/verify_model.py
+   ```
+2. Start the local HTTP server (required for Web Serial & Service Worker):
+   ```bash
+   python3 -m http.server 8000 --directory src
+   ```
+3. Open `http://localhost:8000` in **Chrome** or **Edge** on desktop.
+4. Close the Arduino IDE Serial Monitor, plug in the Uno R3, and click **Connect Uno** (or test in **Virtual** mode).
 
-**10. Project category (Software / Hardware / Both)**
-Both
+## Repository Structure
 
-**11. One-line project summary**
-An offline-first AI crop-guardian PWA that detects animal threats on-device and triggers an Arduino Uno R3 deterrent - no internet required.
+```text
+sentinels/
+├── assets/                 # Project logo (logo.png, logo.svg), Day/Night SVGs, architecture.svg
+├── docs/                   # PROTOCOL.md, architecture.md, PROGRESS.md, sprint-plan.md
+├── hardware/
+│   ├── BOM.md              # Bill of Materials (Uno R3, sensors, 4-ch relay, pump + 1N4007, power)
+│   ├── wiring.md           # Pin table & external 5V rail + common GND guide
+│   └── firmware/           # Untouched Arduino sketches
+├── src/                    # Runnable offline PWA (index.html, app.js, sw.js, lib/, model/)
+├── tests/                  # Automated protocol, safety-gating, model & offline PWA tests
+├── tools/                  # serial_logger.py, sensor_simulator.py, build_docs.py
+├── .gitignore
+├── LICENSE                 # MIT License
+├── README.md
+├── documentation.pdf       # Technical documentation (generated from tools/build_docs.py)
+├── presentation.pdf        # 9-slide ISTS CATALYST pitch deck (generated from tools/build_docs.py)
+└── requirements.txt        # Python dependencies (pyserial, fpdf2)
+```
 
-**12. GitHub repository link (private repo with github.com/gtpropy added as collaborator)**
-https://github.com/shresthaalex065/Sentinels_hackathon
+## Hardware & Wiring Summary
 
-**13. Link to demo video or photos (YouTube or Google Drive, access set to anyone with the link)**
+| Uno Pin | Component | Notes |
+|---|---|---|
+| `D2` / `D3` | HC-SR04 Left (`TRIG` / `ECHO`) | Ultrasonic distance (cm) |
+| `D4` / `D5` | HC-SR04 Right (`TRIG` / `ECHO`) | Ultrasonic distance (cm) |
+| `D6` / `D7` | HC-SR501 PIR Left / Right | Passive infrared motion (`0`/`1`) |
+| `A0` | IR Module | Close-range / touchless trigger |
+| `D8`–`D11` | 4-Ch 5V Active-LOW Relay (`CH1`–`CH4`) | Ultrasonic repeller, LED strobe, 5V pump + `1N4007` diode, buzzer |
+| `A3` | Servo (PWM) | Flag wave & nozzle sweep (`90°` home) |
 
-**14. Problem statement: what problem does your project solve?**
-Farmers lose crops to animals such as monkeys, rodents and birds every season. The losses are hard to monitor, happen mostly at night, and cloud-based AI cameras do not work in fields without reliable internet. The result is repeated, undetected crop raiding and lower yields.
+- **Power:** Uno R3 is powered by laptop USB; actuators run on an external **5V power bank** decoupled with a **1000µF capacitor** and tied to the Uno with a **single common GND wire**. See [hardware/wiring.md](hardware/wiring.md) and [hardware/BOM.md](hardware/BOM.md).
 
-**15. Proposed solution: how does your project solve it?**
-An offline-first Progressive Web App that watches the field through a camera, classifies each frame on-device into five classes (Monkey, Human, Rodents, Birds, Normal) using a locally bundled TensorFlow.js + Teachable Machine model, and drives an Arduino Uno R3 to trigger a physical deterrent when a threat is detected. Because everything runs in the browser with no CDN and no cloud, it keeps working with zero internet.
+## Running Tests & Simulator Tools
 
-**16. Technologies, tools and materials used**
-Software: HTML, CSS and vanilla JavaScript; TensorFlow.js 3.21.0 and @teachablemachine/image 0.8.6 (both vendored locally); Web App Manifest + Service Worker for offline use; Web Serial API; Python 3 (local server and model validators); Git and GitHub.
-Hardware: Arduino Uno R3, USB cable, relay / buzzer / servo deterrent module, breadboard and jumper wires, a webcam.
-Materials: a labelled image dataset for the five classes used to train the Teachable Machine model.
+```bash
+# Run all automated Python + Node.js tests
+python3 -m unittest discover -s tests -v
 
-**17. Implementation: how did you build it during the 12-hour sprint?**
-We ran a plan - build - harden flow. In hour one we agreed the problem, the five threat classes and the architecture (offline PWA + Arduino). We then split into parallel tracks: (a) repository and offline shell, (b) AI model, (c) hardware, (d) UI and documentation. We scaffolded the repo, vendored the AI libraries locally so nothing depends on a CDN, wrote manifest.json and a cache-first service worker, trained and exported the 5-class model, added scripts/verify_model.py to enforce imageSize 224, five classes and a 5-unit final dense layer, generated documentation.pdf and presentation.pdf, and wired the UI to the board over the Web Serial API. We committed continuously and used an automated hourly GitHub Action so the commit history proves activity throughout the sprint.
+# Dry-run PROTOCOL.md serial lines without hardware
+python3 tools/sensor_simulator.py --mode input --demo
+python3 tools/sensor_simulator.py --mode full --demo
 
-**18. Individual contribution of each team member**
-- Labin poudel Chhetri- Website builder: front-end UI, PWA shell, service worker / offline storage, Web Serial integration.
-- Alex Shrestha - AI trainer: dataset collection and labelling, Teachable Machine training, model export and validation.
-- Samrat Paudel - Hardware manager: Arduino Uno R3 firmware, wiring and the deterrent circuit.
-- Kanchan Sorali Magar - Presenter: documentation.pdf, presentation.pdf and the demo.
+# Log real Uno serial telemetry to motion_log.txt
+python3 tools/serial_logger.py
+```
 
-**19. Current functionality, unfinished features and known limitations**
-Working: the offline-first PWA installs and runs with no internet; on-device 5-class classification (Monkey, Human, Rodents, Birds, Normal) from the webcam; the service worker caches the app shell, libraries and model; scripts/verify_model.py validates the model.
-Unfinished: the live hardware <-> web link (Web Serial handshake and manual control) is still being completed, and end-to-end board actuation is not yet demoed live.
+## Team Roles (SOS HGS Gandaki)
 
-**20. External resources, pre-existing components and third-party libraries used (write None if none)**
-None
-
-**21. AI tools used and how they were used (write None if none)**
-Multiple LLMs were used to generate and refactor code, write boilerplate, explain errors and debug the HTML/CSS/JS, the Python model validators and the Arduino firmware. All design decisions, testing and integration were done by the team.
-
-**22. Final declarations (tick all)**
-- All development was done within the official 12-hour build sprint
-- The repository is private and github.com/gtpropy has been added as a collaborator
-- documentation.pdf and presentation.pdf are in the repository root and the repository follows the standard structure
-- I will make no changes to the project after submission or after the 22:00 deadline
-- All information is accurate and I understand it may be verified live by the organisers
+| Member | Role | Contributions |
+|---|---|---|
+| **Labin Poudel Chhetri** | Website Builder | Offline PWA shell, Day/Night UI, `sw.js`, Web Serial `UnoLink`, safety gating |
+| **Alex Shrestha** | AI Trainer | 5-class dataset collection, Teachable Machine training, `verify_model.py` |
+| **Samrat Paudel** | Hardware Manager | Arduino Uno R3 wiring, sensor & relay integration, power rail protection |
+| **Kanchan Sorali Magar** | Presenter & Firmware | Arduino sketches, `documentation.pdf`, `presentation.pdf`, live demo |
